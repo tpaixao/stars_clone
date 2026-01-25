@@ -1,0 +1,147 @@
+"""Game state management."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional, List, Dict
+
+from ..models.galaxy import Galaxy
+from ..models.fleet import Fleet, ShipDesign
+from ..models.player import Player
+from .generator import GalaxyGenerator, DEFAULT_SCOUT_DESIGN
+
+
+@dataclass
+class GameState:
+    """Complete game state."""
+
+    turn: int
+    galaxy: Galaxy
+    players: List[Player]
+    fleets: List[Fleet]
+    ship_designs: Dict[int, ShipDesign] = field(default_factory=dict)
+    next_fleet_id: int = 1
+    next_ship_id: int = 1
+
+    def get_player(self, player_id: int) -> Optional[Player]:
+        """Get a player by ID."""
+        for player in self.players:
+            if player.id == player_id:
+                return player
+        return None
+
+    def get_fleet(self, fleet_id: int) -> Optional[Fleet]:
+        """Get a fleet by ID."""
+        for fleet in self.fleets:
+            if fleet.id == fleet_id:
+                return fleet
+        return None
+
+    def get_player_fleets(self, player_id: int) -> List[Fleet]:
+        """Get all fleets owned by a player."""
+        return [f for f in self.fleets if f.owner_id == player_id]
+
+    def get_fleets_at(self, x: float, y: float, tolerance: float = 0.1) -> List[Fleet]:
+        """Get all fleets at a location."""
+        return [
+            f for f in self.fleets
+            if abs(f.x - x) < tolerance and abs(f.y - y) < tolerance
+        ]
+
+    def add_fleet(self, fleet: Fleet) -> None:
+        """Add a fleet to the game."""
+        self.fleets.append(fleet)
+
+    def remove_fleet(self, fleet_id: int) -> Optional[Fleet]:
+        """Remove and return a fleet from the game."""
+        for i, fleet in enumerate(self.fleets):
+            if fleet.id == fleet_id:
+                return self.fleets.pop(i)
+        return None
+
+    def allocate_fleet_id(self) -> int:
+        """Get the next available fleet ID."""
+        fid = self.next_fleet_id
+        self.next_fleet_id += 1
+        return fid
+
+    def allocate_ship_id(self) -> int:
+        """Get the next available ship ID."""
+        sid = self.next_ship_id
+        self.next_ship_id += 1
+        return sid
+
+
+def create_new_game(
+    player_names: List[str],
+    galaxy_size: str = "medium",
+    seed: Optional[int] = None,
+) -> GameState:
+    """Create a new game with the given players.
+
+    Args:
+        player_names: Names for each player
+        galaxy_size: "small", "medium", or "large"
+        seed: Random seed for reproducibility
+    """
+    # Size presets
+    sizes = {
+        "small": (100, 100, 20),
+        "medium": (200, 200, 50),
+        "large": (400, 400, 100),
+    }
+    width, height, num_planets = sizes.get(galaxy_size, sizes["medium"])
+
+    generator = GalaxyGenerator(seed)
+
+    # Generate galaxy
+    galaxy = generator.generate_galaxy(
+        width=width,
+        height=height,
+        num_planets=num_planets,
+    )
+
+    # Create players
+    players = []
+    for i, name in enumerate(player_names):
+        race = generator.create_default_race(f"{name}'s Race")
+        player = Player(
+            id=i + 1,
+            name=name,
+            race=race,
+        )
+        players.append(player)
+
+    # Assign homeworlds
+    generator.assign_homeworlds(galaxy, players)
+
+    # Create default ship design
+    ship_designs = {DEFAULT_SCOUT_DESIGN.id: DEFAULT_SCOUT_DESIGN}
+
+    # Create starting fleets
+    fleets = []
+    fleet_id = 1
+    ship_id = 1
+    for player in players:
+        if player.home_world_id is not None:
+            hw = galaxy.get_planet(player.home_world_id)
+            if hw:
+                fleet = generator.generate_starting_fleet(
+                    fleet_id, player, hw.x, hw.y
+                )
+                # Update ship IDs
+                for ship in fleet.ships:
+                    ship.id = ship_id
+                    ship_id += 1
+                fleets.append(fleet)
+                fleet_id += 1
+
+    return GameState(
+        turn=1,
+        galaxy=galaxy,
+        players=players,
+        fleets=fleets,
+        ship_designs=ship_designs,
+        next_fleet_id=fleet_id,
+        next_ship_id=ship_id,
+    )

@@ -1,0 +1,208 @@
+"""Tests for game engine."""
+
+import pytest
+
+from stars.models.galaxy import Galaxy, Planet
+from stars.models.fleet import Fleet, Ship, ShipDesign
+from stars.models.player import Player, Race
+from stars.models.orders import MoveOrder, SplitFleetOrder, MergeFleetOrder, PlayerOrders
+from stars.engine.game import GameState, create_new_game
+from stars.engine.generator import GalaxyGenerator
+from stars.engine.scanner import Scanner
+from stars.engine.turn import TurnProcessor
+
+
+class TestGalaxyGenerator:
+    """Tests for galaxy generation."""
+
+    def test_generate_galaxy(self):
+        """Test galaxy generation."""
+        gen = GalaxyGenerator(seed=42)
+        galaxy = gen.generate_galaxy(width=100, height=100, num_planets=10)
+
+        assert galaxy.width == 100
+        assert galaxy.height == 100
+        assert len(galaxy.planets) == 10
+
+        # Check planets are within bounds
+        for planet in galaxy.planets:
+            assert 0 < planet.x < 100
+            assert 0 < planet.y < 100
+
+    def test_planet_names_unique(self):
+        """Test that generated planet names are unique."""
+        gen = GalaxyGenerator(seed=42)
+        galaxy = gen.generate_galaxy(num_planets=20)
+
+        names = [p.name for p in galaxy.planets]
+        assert len(names) == len(set(names))
+
+    def test_homeworld_assignment(self):
+        """Test homeworld assignment."""
+        gen = GalaxyGenerator(seed=42)
+        galaxy = gen.generate_galaxy(num_planets=20)
+
+        players = [
+            Player(id=1, name="P1", race=gen.create_default_race("Race1")),
+            Player(id=2, name="P2", race=gen.create_default_race("Race2")),
+        ]
+
+        assigned = gen.assign_homeworlds(galaxy, players)
+
+        assert len(assigned) == 2
+        assert players[0].home_world_id is not None
+        assert players[1].home_world_id is not None
+        assert players[0].home_world_id != players[1].home_world_id
+
+
+class TestScanner:
+    """Tests for visibility/scanning."""
+
+    def test_owned_planets_visible(self):
+        """Test that owned planets are always visible."""
+        planet = Planet(
+            id=1, name="Home", x=50, y=50, owner_id=1,
+            gravity=50, temperature=50, radiation=50,
+            ironium=50, boranium=50, germanium=50,
+            population=1000,
+        )
+        galaxy = Galaxy(width=100, height=100, planets=[planet])
+
+        race = Race(name="Test")
+        player = Player(id=1, name="Test", race=race)
+
+        scanner = Scanner({})
+        result = scanner.calculate_visibility(galaxy, [], player)
+
+        assert len(result.visible_planets) == 1
+        assert result.visible_planets[0].id == 1
+
+    def test_fleet_scans_planets(self):
+        """Test that fleets can scan nearby planets."""
+        planets = [
+            Planet(id=1, name="Near", x=55, y=50, gravity=50, temperature=50,
+                   radiation=50, ironium=50, boranium=50, germanium=50),
+            Planet(id=2, name="Far", x=200, y=200, gravity=50, temperature=50,
+                   radiation=50, ironium=50, boranium=50, germanium=50),
+        ]
+        galaxy = Galaxy(width=300, height=300, planets=planets)
+
+        design = ShipDesign(id=1, name="Scout", scanner_range=50)
+        ship = Ship(id=1, design_id=1)
+        fleet = Fleet(id=1, name="Scout", owner_id=1, x=50, y=50, ships=[ship])
+
+        race = Race(name="Test")
+        player = Player(id=1, name="Test", race=race)
+
+        scanner = Scanner({1: design})
+        result = scanner.calculate_visibility(galaxy, [fleet], player)
+
+        # Should see near planet but not far
+        visible_ids = {p.id for p in result.visible_planets}
+        assert 1 in visible_ids
+        assert 2 not in visible_ids
+
+
+class TestTurnProcessor:
+    """Tests for turn processing."""
+
+    def create_test_game(self) -> GameState:
+        """Create a simple test game state."""
+        planet = Planet(
+            id=1, name="Home", x=50, y=50, owner_id=1,
+            gravity=50, temperature=50, radiation=50,
+            ironium=50, boranium=50, germanium=50,
+            population=1000,
+        )
+        galaxy = Galaxy(width=200, height=200, planets=[planet])
+
+        race = Race(name="Test")
+        player = Player(id=1, name="Test", race=race, home_world_id=1)
+
+        design = ShipDesign(id=1, name="Scout", scanner_range=50)
+        ship = Ship(id=1, design_id=1, fuel=100)
+        fleet = Fleet(id=1, name="Scout", owner_id=1, x=50, y=50, ships=[ship])
+
+        return GameState(
+            turn=1,
+            galaxy=galaxy,
+            players=[player],
+            fleets=[fleet],
+            ship_designs={1: design},
+            next_fleet_id=2,
+            next_ship_id=2,
+        )
+
+    def test_move_order_validation(self):
+        """Test move order validation."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        # Valid order
+        order = MoveOrder(fleet_id=1, destination_x=100, destination_y=100, warp_speed=6)
+        assert processor.validate_move_order(order, 1) is None
+
+        # Invalid - wrong owner
+        assert processor.validate_move_order(order, 2) is not None
+
+        # Invalid - fleet not found
+        order2 = MoveOrder(fleet_id=999, destination_x=100, destination_y=100, warp_speed=6)
+        assert processor.validate_move_order(order2, 1) is not None
+
+    def test_fleet_movement(self):
+        """Test that fleets move correctly."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        # Set destination
+        fleet = game.fleets[0]
+        fleet.destination_x = 56  # 6 LY away (reachable at warp 6)
+        fleet.destination_y = 50
+        fleet.warp_speed = 6
+
+        initial_fuel = fleet.get_total_fuel()
+        processor.process_movement()
+
+        assert fleet.x == 56
+        assert fleet.y == 50
+        assert fleet.destination_x is None  # Arrived
+        assert fleet.get_total_fuel() < initial_fuel  # Fuel consumed
+
+    def test_full_turn_processing(self):
+        """Test complete turn processing."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        orders = PlayerOrders(
+            player_id=1,
+            turn=1,
+            orders=[
+                MoveOrder(fleet_id=1, destination_x=100, destination_y=100, warp_speed=6),
+            ],
+        )
+
+        results = processor.process_full_turn([orders])
+
+        assert len(results) == 1
+        assert results[0].player_id == 1
+        assert results[0].order_results[0].success
+        assert game.turn == 2  # Turn advanced
+
+
+class TestCreateNewGame:
+    """Tests for new game creation."""
+
+    def test_create_new_game(self):
+        """Test creating a new game."""
+        game = create_new_game(
+            player_names=["Alice", "Bob"],
+            galaxy_size="small",
+            seed=42,
+        )
+
+        assert game.turn == 1
+        assert len(game.players) == 2
+        assert game.players[0].name == "Alice"
+        assert game.players[1].name == "Bob"
+        assert len(game.fleets) == 2  # One scout per player
+        assert all(p.home_world_id is not None for p in game.players)

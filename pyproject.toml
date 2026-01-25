@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stars-clone"
+version = "0.1.0"
+description = "A minimal Stars! clone with turn-based engine"
+readme = "README.md"
+requires-python = ">=3.7"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+stars = "stars.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
