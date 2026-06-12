@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ..engine.game import create_new_game, GameState
+from ..engine.game import create_new_game
 from ..engine.turn import TurnProcessor
 from ..engine.scanner import Scanner
 from ..io.serializer import Serializer
@@ -133,7 +133,7 @@ def cmd_show_state(args: argparse.Namespace) -> int:
     for planet in my_planets:
         hw = " (Homeworld)" if planet.id == player.home_world_id else ""
         print(f"  {planet.name}{hw} @ ({planet.x:.1f}, {planet.y:.1f})")
-        print(f"    Population: {planet.population}k")
+        print(f"    Population: {planet.population:,}")
         print(f"    Minerals: Fe={planet.ironium} Bo={planet.boranium} Ge={planet.germanium}")
 
     # Show owned fleets

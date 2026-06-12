@@ -1,11 +1,10 @@
 """Tests for game engine."""
 
-import pytest
 
 from stars.models.galaxy import Galaxy, Planet
 from stars.models.fleet import Fleet, Ship, ShipDesign
 from stars.models.player import Player, Race
-from stars.models.orders import MoveOrder, SplitFleetOrder, MergeFleetOrder, PlayerOrders
+from stars.models.orders import MoveOrder, PlayerOrders
 from stars.engine.game import GameState, create_new_game
 from stars.engine.generator import GalaxyGenerator
 from stars.engine.scanner import Scanner

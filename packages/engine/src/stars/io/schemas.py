@@ -1,7 +1,6 @@
 """JSON schema definitions and type helpers."""
 
 from dataclasses import dataclass
-from typing import Any
 
 
 @dataclass

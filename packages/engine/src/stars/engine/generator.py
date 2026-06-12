@@ -6,7 +6,7 @@ import random
 from typing import Optional, List
 
 from ..models.galaxy import Galaxy, Planet
-from ..models.fleet import Fleet, Ship, ShipDesign
+from ..models.fleet import Fleet, Ship
 from ..models.player import Player, Race
 from . import rules
 from .designs import SCOUT as DEFAULT_SCOUT_DESIGN

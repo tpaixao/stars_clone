@@ -4,7 +4,6 @@ import json
 import tempfile
 from pathlib import Path
 
-import pytest
 
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
@@ -116,7 +115,7 @@ class TestFullGameFlow:
             all_orders.append(PlayerOrders(player_id=2, turn=loaded_game.turn, orders=[]))
 
             processor = TurnProcessor(loaded_game)
-            results = processor.process_full_turn(all_orders)
+            processor.process_full_turn(all_orders)
 
             # Save updated state
             serializer.save_game(loaded_game, game_path)

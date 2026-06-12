@@ -112,7 +112,6 @@ class TestFogOfWar:
 
         # Homeworlds are 50+ ly apart and scanners reach 50-60 ly:
         # neither player may see the other's homeworld planet as owned-by-them
-        a_visible_ids = {p["id"] for p in view_a["scanned_planets"]}
         for planet in view_a["scanned_planets"]:
             if planet["id"] == view_b["my_planets"][0]["id"]:
                 # if in range, it must at least show Bob as owner, never Alice

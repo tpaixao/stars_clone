@@ -26,8 +26,8 @@ from ..models.orders import (
 )
 from ..engine.designs import can_build as designs_can_build
 from ..engine.game import GameState
-from ..engine.scanner import Scanner, ScanResult
-from ..engine.turn import TurnResult, OrderResult
+from ..engine.scanner import ScanResult
+from ..engine.turn import OrderResult
 
 
 class Serializer:

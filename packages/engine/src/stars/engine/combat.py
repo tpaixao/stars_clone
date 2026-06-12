@@ -7,11 +7,10 @@ destroys any unarmed survivors of the losing sides.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 from ..models.events import GameEvent
 from ..models.fleet import Fleet, Ship
-from ..models.galaxy import Planet
 from . import rules
 from .game import GameState
 

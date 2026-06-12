@@ -4,13 +4,11 @@ import json
 import tempfile
 from pathlib import Path
 
-import pytest
 
-from stars.models.galaxy import Galaxy, Planet
-from stars.models.fleet import Fleet, Ship, ShipDesign
-from stars.models.player import Player, Race
+from stars.models.galaxy import Planet
+from stars.models.fleet import Fleet, Ship
 from stars.models.orders import MoveOrder, SplitFleetOrder, PlayerOrders
-from stars.engine.game import GameState, create_new_game
+from stars.engine.game import create_new_game
 from stars.io.serializer import Serializer
 
 

@@ -9,7 +9,6 @@ from stars.engine.combat import (
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
 from stars.models.fleet import Fleet, Ship
-from stars.models.orders import MoveOrder, PlayerOrders
 
 
 def make_game():
@@ -201,7 +200,7 @@ class TestScriptedWar:
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
         bob_home.population = 50_000  # small colony, quick war
-        fleet = add_fleet(game, alice, designs.CRUISER, bob_home.x, bob_home.y, count=3)
+        add_fleet(game, alice, designs.CRUISER, bob_home.x, bob_home.y, count=3)
         # Remove Bob's scout so elimination is clean
         for f in list(game.fleets):
             if f.owner_id == bob.id:

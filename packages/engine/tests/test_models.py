@@ -1,9 +1,8 @@
 """Tests for domain models."""
 
-import pytest
 
 from stars.models.galaxy import Galaxy, Planet
-from stars.models.fleet import Fleet, Ship, ShipDesign
+from stars.models.fleet import Fleet, Ship
 from stars.models.player import Player, Race
 from stars.models.orders import MoveOrder, SplitFleetOrder, MergeFleetOrder
 
