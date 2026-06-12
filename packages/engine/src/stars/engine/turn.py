@@ -20,7 +20,7 @@ from ..models.orders import (
 from ..models.fleet import Fleet, Ship
 from ..models.player import RESEARCH_FIELDS
 from ..models.production import ITEM_TYPES
-from . import designs, economy, research, rules
+from . import combat, designs, economy, research, rules
 from .game import GameState
 from .habitability import habitability
 from .scanner import Scanner
@@ -564,11 +564,14 @@ class TurnProcessor:
 
         Canonical phase order:
         1. Player orders (validated and applied per player, in player order)
-        2. Fleet movement
-        3. Economy: mining -> research funding -> production
-        4. Population growth/death
-        5. Scanning / fog-of-war update
-        6. Turn counter advance
+        2. Fleet movement (then free refuel at friendly planets)
+        3. Combat where hostile fleets share a location
+        4. Bombardment of undefended enemy planets
+        5. Economy: mining -> research funding -> production
+        6. Population growth/death
+        7. Victory check (eliminations, win conditions)
+        8. Scanning / fog-of-war update
+        9. Turn counter advance
 
         Each TurnResult carries the events relevant to that player
         (their own plus broadcasts).
@@ -585,16 +588,25 @@ class TurnProcessor:
         self.process_movement()
         self.process_refueling()
 
-        # 3. Economy (mining -> research -> production)
+        # 3. Combat
+        combat.process_combat(self.game)
+
+        # 4. Bombardment
+        combat.process_bombardment(self.game)
+
+        # 5. Economy (mining -> research -> production)
         self.process_economy()
 
-        # 4. Population growth
+        # 6. Population growth
         self.process_growth()
 
-        # 5. Scanning
+        # 7. Victory check
+        combat.check_victory(self.game)
+
+        # 8. Scanning
         self.update_scanning()
 
-        # 6. Advance turn
+        # 9. Advance turn
         self.advance_turn()
 
         # Bucket events per player (own + broadcast)
