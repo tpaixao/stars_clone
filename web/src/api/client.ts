@@ -1,0 +1,112 @@
+// Thin typed fetch wrapper over the server API.
+// Types come from src/api/types.gen.ts (npm run gen:api).
+
+import type { components } from "./types.gen";
+
+export type PlayerView = components["schemas"]["PlayerViewResponse"];
+export type PlanetView = components["schemas"]["PlanetView"];
+export type FleetView = components["schemas"]["FleetView"];
+export type DesignView = components["schemas"]["DesignView"];
+export type EventView = components["schemas"]["EventView"];
+export type GameMeta = components["schemas"]["GameMeta"];
+export type GameListEntry = components["schemas"]["GameListEntry"];
+export type OrdersDocument = components["schemas"]["OrdersDocument"];
+export type Order = OrdersDocument["orders"][number];
+export type ProductionItem = components["schemas"]["ProductionItemModel"];
+export type CreateGameResponse = components["schemas"]["CreateGameResponse"];
+export type JoinGameResponse = components["schemas"]["JoinGameResponse"];
+
+export interface Session {
+  gameId: string;
+  playerId: number;
+  token: string;
+}
+
+const SESSION_KEY = "stars.session";
+
+export function loadSession(): Session | null {
+  const raw = localStorage.getItem(SESSION_KEY);
+  return raw ? (JSON.parse(raw) as Session) : null;
+}
+
+export function saveSession(session: Session | null): void {
+  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const resp = await fetch(path, { ...options, headers });
+  if (!resp.ok) {
+    let detail = resp.statusText;
+    try {
+      const body = await resp.json();
+      if (typeof body.detail === "string") detail = body.detail;
+      else if (body.detail) detail = JSON.stringify(body.detail);
+    } catch {
+      /* keep statusText */
+    }
+    throw new ApiError(resp.status, detail);
+  }
+  return (await resp.json()) as T;
+}
+
+export const api = {
+  listGames: () => request<GameListEntry[]>("/api/games"),
+
+  createGame: (body: {
+    name: string;
+    galaxy_size: string;
+    seed?: number | null;
+    players: { name: string; is_ai: boolean }[];
+  }) =>
+    request<CreateGameResponse>("/api/games", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  joinGame: (gameId: string, name?: string) =>
+    request<JoinGameResponse>(`/api/games/${gameId}/join`, {
+      method: "POST",
+      body: JSON.stringify({ name: name ?? null }),
+    }),
+
+  gameMeta: (gameId: string) => request<GameMeta>(`/api/games/${gameId}`),
+
+  view: (s: Session) =>
+    request<PlayerView>(`/api/games/${s.gameId}/view`, {}, s.token),
+
+  turnView: (s: Session, turn: number) =>
+    request<PlayerView>(`/api/games/${s.gameId}/turns/${turn}/view`, {}, s.token),
+
+  submitOrders: (s: Session, doc: OrdersDocument) =>
+    request<{ accepted: boolean; turn_processed: boolean }>(
+      `/api/games/${s.gameId}/orders`,
+      { method: "PUT", body: JSON.stringify(doc) },
+      s.token,
+    ),
+
+  forceTurn: (s: Session) =>
+    request<{ turn_processed: boolean }>(
+      `/api/games/${s.gameId}/force-turn`,
+      { method: "POST" },
+      s.token,
+    ),
+};

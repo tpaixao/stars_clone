@@ -1,0 +1,1689 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Stars! Remake Server",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/games": {
+   "get": {
+    "summary": "List Games",
+    "operationId": "list_games_api_games_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/GameListEntry"
+         },
+         "type": "array",
+         "title": "Response List Games Api Games Get"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Create Game",
+    "operationId": "create_game_api_games_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateGameRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateGameResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/join": {
+   "post": {
+    "summary": "Join Game",
+    "operationId": "join_game_api_games__game_id__join_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/JoinGameRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JoinGameResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}": {
+   "get": {
+    "summary": "Game Meta",
+    "operationId": "game_meta_api_games__game_id__get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GameMeta"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/view": {
+   "get": {
+    "summary": "Get View",
+    "operationId": "get_view_api_games__game_id__view_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerViewResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/turns/{turn}/view": {
+   "get": {
+    "summary": "Get Turn View",
+    "operationId": "get_turn_view_api_games__game_id__turns__turn__view_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "turn",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Turn"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerViewResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/orders": {
+   "get": {
+    "summary": "Get Orders",
+    "operationId": "get_orders_api_games__game_id__orders_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/OrdersDocument"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Get Orders Api Games  Game Id  Orders Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Put Orders",
+    "operationId": "put_orders_api_games__game_id__orders_put",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrdersDocument"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SubmitOrdersResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/force-turn": {
+   "post": {
+    "summary": "Force Turn",
+    "operationId": "force_turn_api_games__game_id__force_turn_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "ColonizeOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "colonize",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "planet_id": {
+      "type": "integer",
+      "title": "Planet Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "planet_id"
+    ],
+    "title": "ColonizeOrderIn"
+   },
+   "CreateGameRequest": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "galaxy_size": {
+      "type": "string",
+      "enum": [
+       "small",
+       "medium",
+       "large"
+      ],
+      "title": "Galaxy Size",
+      "default": "medium"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayerSlotIn"
+      },
+      "type": "array",
+      "title": "Players"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "players"
+    ],
+    "title": "CreateGameRequest"
+   },
+   "CreateGameResponse": {
+    "properties": {
+     "game_id": {
+      "type": "string",
+      "title": "Game Id"
+     },
+     "player_id": {
+      "type": "integer",
+      "title": "Player Id"
+     },
+     "token": {
+      "type": "string",
+      "title": "Token"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     }
+    },
+    "type": "object",
+    "required": [
+     "game_id",
+     "player_id",
+     "token",
+     "status"
+    ],
+    "title": "CreateGameResponse"
+   },
+   "DesignView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "fuel_capacity": {
+      "type": "integer",
+      "title": "Fuel Capacity"
+     },
+     "scanner_range": {
+      "type": "number",
+      "title": "Scanner Range"
+     },
+     "warp_efficiency": {
+      "type": "number",
+      "title": "Warp Efficiency"
+     },
+     "attack": {
+      "type": "integer",
+      "title": "Attack"
+     },
+     "hit_points": {
+      "type": "integer",
+      "title": "Hit Points"
+     },
+     "cargo_capacity": {
+      "type": "integer",
+      "title": "Cargo Capacity"
+     },
+     "is_colonizer": {
+      "type": "boolean",
+      "title": "Is Colonizer"
+     },
+     "cost_resources": {
+      "type": "integer",
+      "title": "Cost Resources"
+     },
+     "cost_ironium": {
+      "type": "integer",
+      "title": "Cost Ironium"
+     },
+     "cost_boranium": {
+      "type": "integer",
+      "title": "Cost Boranium"
+     },
+     "cost_germanium": {
+      "type": "integer",
+      "title": "Cost Germanium"
+     },
+     "tech_requirements": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Tech Requirements"
+     },
+     "available": {
+      "type": "boolean",
+      "title": "Available"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "fuel_capacity",
+     "scanner_range",
+     "warp_efficiency",
+     "attack",
+     "hit_points",
+     "cargo_capacity",
+     "is_colonizer",
+     "cost_resources",
+     "cost_ironium",
+     "cost_boranium",
+     "cost_germanium",
+     "tech_requirements",
+     "available"
+    ],
+    "title": "DesignView"
+   },
+   "EventView": {
+    "properties": {
+     "turn": {
+      "type": "integer",
+      "title": "Turn"
+     },
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "player_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Player Id"
+     },
+     "x": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "X"
+     },
+     "y": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Y"
+     }
+    },
+    "type": "object",
+    "required": [
+     "turn",
+     "kind",
+     "text"
+    ],
+    "title": "EventView"
+   },
+   "FleetView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "owner_id": {
+      "type": "integer",
+      "title": "Owner Id"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "ships": {
+      "items": {
+       "$ref": "#/components/schemas/ShipView"
+      },
+      "type": "array",
+      "title": "Ships"
+     },
+     "destination_x": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Destination X"
+     },
+     "destination_y": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Destination Y"
+     },
+     "warp_speed": {
+      "type": "integer",
+      "title": "Warp Speed",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "owner_id",
+     "x",
+     "y",
+     "ships"
+    ],
+    "title": "FleetView"
+   },
+   "GalaxyDims": {
+    "properties": {
+     "width": {
+      "type": "number",
+      "title": "Width"
+     },
+     "height": {
+      "type": "number",
+      "title": "Height"
+     }
+    },
+    "type": "object",
+    "required": [
+     "width",
+     "height"
+    ],
+    "title": "GalaxyDims"
+   },
+   "GameListEntry": {
+    "properties": {
+     "game_id": {
+      "type": "string",
+      "title": "Game Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "current_turn": {
+      "type": "integer",
+      "title": "Current Turn"
+     },
+     "num_players": {
+      "type": "integer",
+      "title": "Num Players"
+     },
+     "open_slots": {
+      "type": "integer",
+      "title": "Open Slots"
+     }
+    },
+    "type": "object",
+    "required": [
+     "game_id",
+     "name",
+     "status",
+     "current_turn",
+     "num_players",
+     "open_slots"
+    ],
+    "title": "GameListEntry"
+   },
+   "GameMeta": {
+    "properties": {
+     "game_id": {
+      "type": "string",
+      "title": "Game Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "current_turn": {
+      "type": "integer",
+      "title": "Current Turn"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayerMeta"
+      },
+      "type": "array",
+      "title": "Players"
+     }
+    },
+    "type": "object",
+    "required": [
+     "game_id",
+     "name",
+     "status",
+     "current_turn",
+     "players"
+    ],
+    "title": "GameMeta"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "JoinGameRequest": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "title": "JoinGameRequest"
+   },
+   "JoinGameResponse": {
+    "properties": {
+     "player_id": {
+      "type": "integer",
+      "title": "Player Id"
+     },
+     "token": {
+      "type": "string",
+      "title": "Token"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "player_id",
+     "token",
+     "name"
+    ],
+    "title": "JoinGameResponse"
+   },
+   "MergeOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "merge",
+      "title": "Type"
+     },
+     "fleet_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Fleet Ids"
+     },
+     "target_fleet_id": {
+      "type": "integer",
+      "title": "Target Fleet Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_ids",
+     "target_fleet_id"
+    ],
+    "title": "MergeOrderIn"
+   },
+   "MoveOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "move",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "destination_x": {
+      "type": "number",
+      "title": "Destination X"
+     },
+     "destination_y": {
+      "type": "number",
+      "title": "Destination Y"
+     },
+     "warp_speed": {
+      "type": "integer",
+      "title": "Warp Speed",
+      "default": 6
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "destination_x",
+     "destination_y"
+    ],
+    "title": "MoveOrderIn"
+   },
+   "OrderResultView": {
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "title": "Success"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "order": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Order"
+     }
+    },
+    "type": "object",
+    "required": [
+     "success",
+     "message",
+     "order"
+    ],
+    "title": "OrderResultView"
+   },
+   "OrdersDocument": {
+    "properties": {
+     "turn": {
+      "type": "integer",
+      "title": "Turn"
+     },
+     "orders": {
+      "items": {
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/MoveOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/SplitOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/MergeOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/ColonizeOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/TransferOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/ProductionOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/ResearchOrderIn"
+        }
+       ],
+       "discriminator": {
+        "propertyName": "type",
+        "mapping": {
+         "colonize": "#/components/schemas/ColonizeOrderIn",
+         "merge": "#/components/schemas/MergeOrderIn",
+         "move": "#/components/schemas/MoveOrderIn",
+         "production": "#/components/schemas/ProductionOrderIn",
+         "research": "#/components/schemas/ResearchOrderIn",
+         "split": "#/components/schemas/SplitOrderIn",
+         "transfer": "#/components/schemas/TransferOrderIn"
+        }
+       }
+      },
+      "type": "array",
+      "title": "Orders",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "turn"
+    ],
+    "title": "OrdersDocument",
+    "description": "A player's complete orders for one turn (replace-whole-document)."
+   },
+   "PlanetView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "gravity": {
+      "type": "integer",
+      "title": "Gravity"
+     },
+     "temperature": {
+      "type": "integer",
+      "title": "Temperature"
+     },
+     "radiation": {
+      "type": "integer",
+      "title": "Radiation"
+     },
+     "ironium": {
+      "type": "integer",
+      "title": "Ironium"
+     },
+     "boranium": {
+      "type": "integer",
+      "title": "Boranium"
+     },
+     "germanium": {
+      "type": "integer",
+      "title": "Germanium"
+     },
+     "owner_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Id"
+     },
+     "population": {
+      "type": "integer",
+      "title": "Population",
+      "default": 0
+     },
+     "mines": {
+      "type": "integer",
+      "title": "Mines",
+      "default": 0
+     },
+     "factories": {
+      "type": "integer",
+      "title": "Factories",
+      "default": 0
+     },
+     "defenses": {
+      "type": "integer",
+      "title": "Defenses",
+      "default": 0
+     },
+     "surface_ironium": {
+      "type": "integer",
+      "title": "Surface Ironium",
+      "default": 0
+     },
+     "surface_boranium": {
+      "type": "integer",
+      "title": "Surface Boranium",
+      "default": 0
+     },
+     "surface_germanium": {
+      "type": "integer",
+      "title": "Surface Germanium",
+      "default": 0
+     },
+     "mined_ironium_total": {
+      "type": "integer",
+      "title": "Mined Ironium Total",
+      "default": 0
+     },
+     "mined_boranium_total": {
+      "type": "integer",
+      "title": "Mined Boranium Total",
+      "default": 0
+     },
+     "mined_germanium_total": {
+      "type": "integer",
+      "title": "Mined Germanium Total",
+      "default": 0
+     },
+     "production_queue": {
+      "items": {
+       "$ref": "#/components/schemas/ProductionItemModel"
+      },
+      "type": "array",
+      "title": "Production Queue",
+      "default": []
+     },
+     "hab": {
+      "type": "integer",
+      "title": "Hab",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "x",
+     "y",
+     "gravity",
+     "temperature",
+     "radiation",
+     "ironium",
+     "boranium",
+     "germanium"
+    ],
+    "title": "PlanetView"
+   },
+   "PlayerMeta": {
+    "properties": {
+     "player_id": {
+      "type": "integer",
+      "title": "Player Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "is_ai": {
+      "type": "boolean",
+      "title": "Is Ai"
+     },
+     "submitted": {
+      "type": "boolean",
+      "title": "Submitted"
+     }
+    },
+    "type": "object",
+    "required": [
+     "player_id",
+     "name",
+     "is_ai",
+     "submitted"
+    ],
+    "title": "PlayerMeta"
+   },
+   "PlayerSlotIn": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "is_ai": {
+      "type": "boolean",
+      "title": "Is Ai",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "PlayerSlotIn"
+   },
+   "PlayerViewResponse": {
+    "properties": {
+     "player_id": {
+      "type": "integer",
+      "title": "Player Id"
+     },
+     "turn": {
+      "type": "integer",
+      "title": "Turn"
+     },
+     "game_status": {
+      "type": "string",
+      "title": "Game Status"
+     },
+     "winner_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner Id"
+     },
+     "galaxy": {
+      "$ref": "#/components/schemas/GalaxyDims"
+     },
+     "race": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RaceView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "home_world_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Home World Id"
+     },
+     "tech_levels": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Tech Levels"
+     },
+     "research_field": {
+      "type": "string",
+      "title": "Research Field"
+     },
+     "research_budget_pct": {
+      "type": "integer",
+      "title": "Research Budget Pct"
+     },
+     "research_progress": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Research Progress"
+     },
+     "ship_designs": {
+      "items": {
+       "$ref": "#/components/schemas/DesignView"
+      },
+      "type": "array",
+      "title": "Ship Designs"
+     },
+     "my_planets": {
+      "items": {
+       "$ref": "#/components/schemas/PlanetView"
+      },
+      "type": "array",
+      "title": "My Planets"
+     },
+     "my_fleets": {
+      "items": {
+       "$ref": "#/components/schemas/FleetView"
+      },
+      "type": "array",
+      "title": "My Fleets"
+     },
+     "scanned_planets": {
+      "items": {
+       "$ref": "#/components/schemas/PlanetView"
+      },
+      "type": "array",
+      "title": "Scanned Planets"
+     },
+     "scanned_fleets": {
+      "items": {
+       "$ref": "#/components/schemas/FleetView"
+      },
+      "type": "array",
+      "title": "Scanned Fleets"
+     },
+     "known_planets": {
+      "items": {
+       "$ref": "#/components/schemas/PlanetView"
+      },
+      "type": "array",
+      "title": "Known Planets",
+      "default": []
+     },
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/EventView"
+      },
+      "type": "array",
+      "title": "Events"
+     },
+     "order_results": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/OrderResultView"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Results"
+     },
+     "staged_orders": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Staged Orders"
+     }
+    },
+    "type": "object",
+    "required": [
+     "player_id",
+     "turn",
+     "game_status",
+     "galaxy",
+     "tech_levels",
+     "research_field",
+     "research_budget_pct",
+     "research_progress",
+     "ship_designs",
+     "my_planets",
+     "my_fleets",
+     "scanned_planets",
+     "scanned_fleets",
+     "events"
+    ],
+    "title": "PlayerViewResponse",
+    "description": "A player's fog-filtered view \u2014 THE client contract."
+   },
+   "ProductionItemModel": {
+    "properties": {
+     "item_type": {
+      "type": "string",
+      "enum": [
+       "mine",
+       "factory",
+       "defense",
+       "ship"
+      ],
+      "title": "Item Type"
+     },
+     "quantity": {
+      "type": "integer",
+      "title": "Quantity",
+      "default": 1
+     },
+     "design_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Design Id"
+     },
+     "progress": {
+      "type": "integer",
+      "title": "Progress",
+      "default": 0
+     },
+     "minerals_paid": {
+      "type": "boolean",
+      "title": "Minerals Paid",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "item_type"
+    ],
+    "title": "ProductionItemModel"
+   },
+   "ProductionOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "production",
+      "title": "Type"
+     },
+     "planet_id": {
+      "type": "integer",
+      "title": "Planet Id"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ProductionItemModel"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "planet_id",
+     "items"
+    ],
+    "title": "ProductionOrderIn"
+   },
+   "RaceView": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "scanner_bonus": {
+      "type": "number",
+      "title": "Scanner Bonus",
+      "default": 0.0
+     },
+     "ideal_gravity": {
+      "type": "integer",
+      "title": "Ideal Gravity",
+      "default": 50
+     },
+     "ideal_temperature": {
+      "type": "integer",
+      "title": "Ideal Temperature",
+      "default": 50
+     },
+     "ideal_radiation": {
+      "type": "integer",
+      "title": "Ideal Radiation",
+      "default": 50
+     },
+     "growth_rate": {
+      "type": "number",
+      "title": "Growth Rate",
+      "default": 0.1
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "RaceView"
+   },
+   "ResearchOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "research",
+      "title": "Type"
+     },
+     "field": {
+      "type": "string",
+      "enum": [
+       "weapons",
+       "propulsion",
+       "construction",
+       "electronics"
+      ],
+      "title": "Field"
+     },
+     "budget_pct": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Budget Pct",
+      "default": 15
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "field"
+    ],
+    "title": "ResearchOrderIn"
+   },
+   "ShipView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "design_id": {
+      "type": "integer",
+      "title": "Design Id"
+     },
+     "fuel": {
+      "type": "integer",
+      "title": "Fuel"
+     },
+     "cargo_ironium": {
+      "type": "integer",
+      "title": "Cargo Ironium",
+      "default": 0
+     },
+     "cargo_boranium": {
+      "type": "integer",
+      "title": "Cargo Boranium",
+      "default": 0
+     },
+     "cargo_germanium": {
+      "type": "integer",
+      "title": "Cargo Germanium",
+      "default": 0
+     },
+     "cargo_colonists": {
+      "type": "integer",
+      "title": "Cargo Colonists",
+      "default": 0
+     },
+     "damage": {
+      "type": "integer",
+      "title": "Damage",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "design_id",
+     "fuel"
+    ],
+    "title": "ShipView"
+   },
+   "SplitOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "split",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "ship_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Ship Ids"
+     },
+     "new_fleet_name": {
+      "type": "string",
+      "title": "New Fleet Name",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "ship_ids"
+    ],
+    "title": "SplitOrderIn"
+   },
+   "SubmitOrdersResponse": {
+    "properties": {
+     "accepted": {
+      "type": "boolean",
+      "title": "Accepted"
+     },
+     "turn_processed": {
+      "type": "boolean",
+      "title": "Turn Processed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "accepted",
+     "turn_processed"
+    ],
+    "title": "SubmitOrdersResponse"
+   },
+   "TransferOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "transfer",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "planet_id": {
+      "type": "integer",
+      "title": "Planet Id"
+     },
+     "ironium": {
+      "type": "integer",
+      "title": "Ironium",
+      "default": 0
+     },
+     "boranium": {
+      "type": "integer",
+      "title": "Boranium",
+      "default": 0
+     },
+     "germanium": {
+      "type": "integer",
+      "title": "Germanium",
+      "default": 0
+     },
+     "colonists": {
+      "type": "integer",
+      "title": "Colonists",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "planet_id"
+    ],
+    "title": "TransferOrderIn"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

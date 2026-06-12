@@ -1,0 +1,127 @@
+// Planet detail + production queue editor.
+// Edits stage a whole-queue SetProduction order.
+
+import { useMemo } from "react";
+import type { PlanetView, ProductionItem } from "../api/client";
+import { useGameDispatch, useGameState } from "../state/gameStore";
+
+export function PlanetPanel({ planet }: { planet: PlanetView }) {
+  const { view, stagedOrders } = useGameState();
+  const dispatch = useGameDispatch();
+  const mine = view != null && planet.owner_id === view.player_id;
+
+  // The staged queue wins over the server-side queue for display
+  const queue: ProductionItem[] = useMemo(() => {
+    const staged = stagedOrders.find(
+      (o) => o.type === "production" && o.planet_id === planet.id,
+    );
+    if (staged && staged.type === "production") return staged.items;
+    return planet.production_queue ?? [];
+  }, [stagedOrders, planet]);
+
+  const setQueue = (items: ProductionItem[]) =>
+    dispatch({ type: "stage_production", planetId: planet.id, items });
+
+  const addItem = (item_type: ProductionItem["item_type"], design_id?: number) => {
+    const last = queue[queue.length - 1];
+    if (
+      last &&
+      last.item_type === item_type &&
+      (last.design_id ?? null) === (design_id ?? null)
+    ) {
+      // bump quantity instead of appending a duplicate row
+      setQueue(
+        queue.map((q, i) =>
+          i === queue.length - 1 ? { ...q, quantity: (q.quantity ?? 1) + 1 } : q,
+        ),
+      );
+    } else {
+      setQueue([
+        ...queue,
+        { item_type, quantity: 1, design_id: design_id ?? null, progress: 0, minerals_paid: false },
+      ]);
+    }
+  };
+
+  const removeItem = (index: number) =>
+    setQueue(queue.filter((_, i) => i !== index));
+
+  const buildableShips =
+    view?.ship_designs.filter((d) => d.available) ?? [];
+
+  return (
+    <div className="panel">
+      <h3>
+        {planet.name}
+        {mine && <span className="tag">yours</span>}
+        {!mine && planet.owner_id != null && <span className="tag enemy">enemy</span>}
+      </h3>
+      <table className="stats">
+        <tbody>
+          <tr><td>Habitability</td><td>{planet.hab}%</td></tr>
+          <tr><td>Population</td><td>{planet.population?.toLocaleString()}</td></tr>
+          <tr>
+            <td>Environment</td>
+            <td>g {planet.gravity} / t {planet.temperature} / r {planet.radiation}</td>
+          </tr>
+          <tr>
+            <td>Mineral conc.</td>
+            <td>Fe {planet.ironium} · Bo {planet.boranium} · Ge {planet.germanium}</td>
+          </tr>
+          {mine && (
+            <>
+              <tr>
+                <td>Surface</td>
+                <td>
+                  Fe {planet.surface_ironium} · Bo {planet.surface_boranium} · Ge{" "}
+                  {planet.surface_germanium}
+                </td>
+              </tr>
+              <tr>
+                <td>Infrastructure</td>
+                <td>
+                  {planet.mines} mines · {planet.factories} factories ·{" "}
+                  {planet.defenses} defenses
+                </td>
+              </tr>
+            </>
+          )}
+        </tbody>
+      </table>
+
+      {mine && (
+        <>
+          <h4>Production queue</h4>
+          {queue.length === 0 && <p className="muted">Queue is empty.</p>}
+          <ul className="queue">
+            {queue.map((item, i) => (
+              <li key={i}>
+                <span>
+                  {item.quantity}× {item.item_type === "ship"
+                    ? view?.ship_designs.find((d) => d.id === item.design_id)?.name ?? "ship"
+                    : item.item_type}
+                  {(item.progress ?? 0) > 0 && (
+                    <span className="muted"> (in progress)</span>
+                  )}
+                </span>
+                <button onClick={() => removeItem(i)}>✕</button>
+              </li>
+            ))}
+          </ul>
+          <div className="button-row">
+            <button onClick={() => addItem("mine")}>+ Mine</button>
+            <button onClick={() => addItem("factory")}>+ Factory</button>
+            <button onClick={() => addItem("defense")}>+ Defense</button>
+          </div>
+          <div className="button-row wrap">
+            {buildableShips.map((d) => (
+              <button key={d.id} onClick={() => addItem("ship", d.id)}>
+                + {d.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,320 @@
+// The star map: a single canvas redrawn on demand (no rAF loop).
+// Wheel = zoom toward cursor, drag = pan, click = select / set destination.
+
+import { useCallback, useEffect, useRef } from "react";
+import type { FleetView, PlanetView } from "../api/client";
+import { useGameDispatch, useGameState } from "../state/gameStore";
+import {
+  fitGalaxy,
+  hitTest,
+  screenToWorld,
+  worldToScreen,
+  zoomAt,
+  type Transform,
+} from "./transform";
+
+const COLORS = {
+  background: "#06080f",
+  own: "#4fd1c5",
+  enemy: "#f56565",
+  unowned: "#a0aec0",
+  known: "#4a5568",
+  scanner: "rgba(79, 209, 197, 0.06)",
+  scannerEdge: "rgba(79, 209, 197, 0.18)",
+  moveLine: "#63b3ed",
+  stagedLine: "#ecc94b",
+  selection: "#ffffff",
+};
+
+export function StarMapCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const transformRef = useRef<Transform | null>(null);
+  const dragRef = useRef<{ sx: number; sy: number; moved: boolean } | null>(null);
+  const state = useGameState();
+  const dispatch = useGameDispatch();
+  const { view, stagedOrders, selection, targetingFleetId, centerOn } = state;
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !view) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const { width: cw, height: ch } = canvas;
+    if (!transformRef.current) {
+      transformRef.current = fitGalaxy(view.galaxy.width, view.galaxy.height, cw, ch);
+    }
+    const t = transformRef.current;
+
+    ctx.fillStyle = COLORS.background;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Galaxy bounds
+    ctx.strokeStyle = "#1a202c";
+    const [bx, by] = worldToScreen(t, 0, 0);
+    ctx.strokeRect(bx, by, view.galaxy.width * t.scale, view.galaxy.height * t.scale);
+
+    // Scanner circles around own assets (50 ly planets, design range fleets)
+    for (const p of view.my_planets) {
+      drawCircle(ctx, t, p.x, p.y, 50, COLORS.scanner, COLORS.scannerEdge);
+    }
+    const designRange = new Map(view.ship_designs.map((d) => [d.id, d.scanner_range]));
+    for (const f of view.my_fleets) {
+      const range = Math.max(0, ...f.ships.map((s) => designRange.get(s.design_id) ?? 0));
+      if (range > 0) drawCircle(ctx, t, f.x, f.y, range, COLORS.scanner, COLORS.scannerEdge);
+    }
+
+    // Active movement lines
+    for (const f of view.my_fleets) {
+      if (f.destination_x != null && f.destination_y != null) {
+        drawLine(ctx, t, f.x, f.y, f.destination_x, f.destination_y, COLORS.moveLine, false);
+      }
+    }
+    // Staged move orders (dashed)
+    for (const o of stagedOrders) {
+      if (o.type === "move") {
+        const fleet = view.my_fleets.find((f) => f.id === o.fleet_id);
+        if (fleet) {
+          drawLine(ctx, t, fleet.x, fleet.y, o.destination_x, o.destination_y, COLORS.stagedLine, true);
+        }
+      }
+    }
+
+    // Planets: known (faint), scanned, own
+    for (const p of view.known_planets ?? []) drawPlanet(ctx, t, p, COLORS.known);
+    for (const p of view.scanned_planets) {
+      drawPlanet(ctx, t, p, p.owner_id != null ? COLORS.enemy : COLORS.unowned);
+    }
+    for (const p of view.my_planets) drawPlanet(ctx, t, p, COLORS.own);
+
+    // Fleets as triangles
+    for (const f of view.scanned_fleets) drawFleet(ctx, t, f, COLORS.enemy);
+    for (const f of view.my_fleets) drawFleet(ctx, t, f, COLORS.own);
+
+    // Selection ring
+    if (selection && view) {
+      const obj =
+        selection.kind === "planet"
+          ? [...view.my_planets, ...view.scanned_planets, ...(view.known_planets ?? [])].find(
+              (p) => p.id === selection.id,
+            )
+          : [...view.my_fleets, ...view.scanned_fleets].find((f) => f.id === selection.id);
+      if (obj) {
+        const [sx, sy] = worldToScreen(t, obj.x, obj.y);
+        ctx.strokeStyle = COLORS.selection;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    }
+  }, [view, stagedOrders, selection]);
+
+  // Resize canvas to container and redraw
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const observer = new ResizeObserver(() => {
+      const parent = canvas.parentElement;
+      if (parent) {
+        canvas.width = parent.clientWidth;
+        canvas.height = parent.clientHeight;
+        draw();
+      }
+    });
+    observer.observe(canvas.parentElement!);
+    return () => observer.disconnect();
+  }, [draw]);
+
+  useEffect(draw, [draw]);
+
+  // Center the map when an event is clicked
+  useEffect(() => {
+    if (!centerOn || !canvasRef.current || !transformRef.current) return;
+    const canvas = canvasRef.current;
+    const t = transformRef.current;
+    transformRef.current = {
+      ...t,
+      ox: canvas.width / 2 - centerOn.x * t.scale,
+      oy: canvas.height / 2 - centerOn.y * t.scale,
+    };
+    dispatch({ type: "center_done" });
+    draw();
+  }, [centerOn, dispatch, draw]);
+
+  const onWheel = (e: React.WheelEvent) => {
+    if (!transformRef.current) return;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    transformRef.current = zoomAt(
+      transformRef.current,
+      e.clientX - rect.left,
+      e.clientY - rect.top,
+      factor,
+    );
+    draw();
+  };
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    dragRef.current = { sx: e.clientX, sy: e.clientY, moved: false };
+  };
+
+  const onMouseMove = (e: React.MouseEvent) => {
+    const drag = dragRef.current;
+    if (!drag || !transformRef.current) return;
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.moved) {
+      transformRef.current = {
+        ...transformRef.current,
+        ox: transformRef.current.ox + dx,
+        oy: transformRef.current.oy + dy,
+      };
+      drag.sx = e.clientX;
+      drag.sy = e.clientY;
+      draw();
+    }
+  };
+
+  const onMouseUp = (e: React.MouseEvent) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || drag.moved || !view || !transformRef.current) return;
+
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const t = transformRef.current;
+
+    const allPlanets = [
+      ...view.my_planets,
+      ...view.scanned_planets,
+      ...(view.known_planets ?? []),
+    ];
+    const allFleets = [...view.my_fleets, ...view.scanned_fleets];
+
+    if (targetingFleetId != null) {
+      // Click sets a destination; snap to a planet if one is under the cursor
+      const hit = hitTest(t, sx, sy, allPlanets, [], 10);
+      let [wx, wy] = screenToWorld(t, sx, sy);
+      if (hit) {
+        const planet = allPlanets.find((p) => p.id === hit.id)!;
+        wx = planet.x;
+        wy = planet.y;
+      }
+      wx = Math.min(view.galaxy.width, Math.max(0, wx));
+      wy = Math.min(view.galaxy.height, Math.max(0, wy));
+      dispatch({
+        type: "stage_move",
+        fleetId: targetingFleetId,
+        x: wx,
+        y: wy,
+        warp: state.targetingWarp,
+      });
+      return;
+    }
+
+    const hit = hitTest(t, sx, sy, allPlanets, allFleets, 10);
+    dispatch({
+      type: "select",
+      selection: hit ? { kind: hit.kind, id: hit.id } : null,
+    });
+  };
+
+  return (
+    <div className="map-container" style={{ cursor: targetingFleetId != null ? "crosshair" : "grab" }}>
+      <canvas
+        ref={canvasRef}
+        onWheel={onWheel}
+        onMouseDown={onMouseDown}
+        onMouseMove={onMouseMove}
+        onMouseUp={onMouseUp}
+        onMouseLeave={() => (dragRef.current = null)}
+      />
+      {targetingFleetId != null && (
+        <div className="targeting-hint">
+          Click the map to set destination (Esc to cancel)
+        </div>
+      )}
+    </div>
+  );
+}
+
+function drawCircle(
+  ctx: CanvasRenderingContext2D,
+  t: Transform,
+  x: number,
+  y: number,
+  radiusLy: number,
+  fill: string,
+  edge: string,
+) {
+  const [sx, sy] = worldToScreen(t, x, y);
+  ctx.beginPath();
+  ctx.arc(sx, sy, radiusLy * t.scale, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = edge;
+  ctx.stroke();
+}
+
+function drawLine(
+  ctx: CanvasRenderingContext2D,
+  t: Transform,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  color: string,
+  dashed: boolean,
+) {
+  const [sx1, sy1] = worldToScreen(t, x1, y1);
+  const [sx2, sy2] = worldToScreen(t, x2, y2);
+  ctx.strokeStyle = color;
+  ctx.setLineDash(dashed ? [5, 4] : []);
+  ctx.beginPath();
+  ctx.moveTo(sx1, sy1);
+  ctx.lineTo(sx2, sy2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawPlanet(
+  ctx: CanvasRenderingContext2D,
+  t: Transform,
+  p: PlanetView,
+  color: string,
+) {
+  const [sx, sy] = worldToScreen(t, p.x, p.y);
+  const radius = 3 + Math.min(5, Math.sqrt((p.population ?? 0) / 40000));
+  ctx.beginPath();
+  ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  if (t.scale > 2.2) {
+    ctx.fillStyle = "#718096";
+    ctx.font = "10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(p.name, sx, sy + radius + 11);
+  }
+}
+
+function drawFleet(
+  ctx: CanvasRenderingContext2D,
+  t: Transform,
+  f: FleetView,
+  color: string,
+) {
+  const [sx, sy] = worldToScreen(t, f.x, f.y);
+  ctx.beginPath();
+  ctx.moveTo(sx, sy - 5);
+  ctx.lineTo(sx - 4, sy + 4);
+  ctx.lineTo(sx + 4, sy + 4);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = "#06080f";
+  ctx.stroke();
+}

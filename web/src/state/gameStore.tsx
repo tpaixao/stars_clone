@@ -1,0 +1,205 @@
+// Single useReducer+Context store for the in-game screen.
+// Staged orders live here until the player submits the whole document.
+
+import {
+  createContext,
+  useContext,
+  useReducer,
+  type Dispatch,
+  type ReactNode,
+} from "react";
+import type {
+  GameMeta,
+  Order,
+  PlayerView,
+  ProductionItem,
+} from "../api/client";
+
+export type Selection =
+  | { kind: "planet"; id: number }
+  | { kind: "fleet"; id: number }
+  | null;
+
+export interface GameStateUI {
+  view: PlayerView | null;
+  meta: GameMeta | null;
+  stagedOrders: Order[];
+  submitted: boolean;
+  selection: Selection;
+  // When set, the next map click stages a move order for this fleet
+  targetingFleetId: number | null;
+  targetingWarp: number;
+  centerOn: { x: number; y: number } | null;
+  error: string | null;
+}
+
+const initialState: GameStateUI = {
+  view: null,
+  meta: null,
+  stagedOrders: [],
+  submitted: false,
+  selection: null,
+  targetingFleetId: null,
+  targetingWarp: 5,
+  centerOn: null,
+  error: null,
+};
+
+export type Action =
+  | { type: "view_loaded"; view: PlayerView }
+  | { type: "meta_loaded"; meta: GameMeta }
+  | { type: "new_turn"; view: PlayerView }
+  | { type: "select"; selection: Selection }
+  | { type: "stage_move"; fleetId: number; x: number; y: number; warp: number }
+  | { type: "stage_colonize"; fleetId: number; planetId: number }
+  | {
+      type: "stage_transfer";
+      fleetId: number;
+      planetId: number;
+      ironium: number;
+      boranium: number;
+      germanium: number;
+      colonists: number;
+    }
+  | { type: "stage_production"; planetId: number; items: ProductionItem[] }
+  | { type: "stage_research"; field: string; budgetPct: number }
+  | { type: "unstage"; index: number }
+  | { type: "start_targeting"; fleetId: number; warp: number }
+  | { type: "cancel_targeting" }
+  | { type: "mark_submitted" }
+  | { type: "center_on"; x: number; y: number }
+  | { type: "center_done" }
+  | { type: "error"; message: string | null };
+
+function replaceOrAdd(orders: Order[], match: (o: Order) => boolean, next: Order): Order[] {
+  return [...orders.filter((o) => !match(o)), next];
+}
+
+function reducer(state: GameStateUI, action: Action): GameStateUI {
+  switch (action.type) {
+    case "view_loaded":
+      return { ...state, view: action.view };
+    case "meta_loaded": {
+      const me = action.meta.players.find(
+        (p) => p.player_id === state.view?.player_id,
+      );
+      return { ...state, meta: action.meta, submitted: me?.submitted ?? state.submitted };
+    }
+    case "new_turn":
+      return {
+        ...state,
+        view: action.view,
+        stagedOrders: [],
+        submitted: false,
+        targetingFleetId: null,
+        error: null,
+      };
+    case "select":
+      return { ...state, selection: action.selection };
+    case "stage_move":
+      return {
+        ...state,
+        targetingFleetId: null,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "move" && o.fleet_id === action.fleetId,
+          {
+            type: "move",
+            fleet_id: action.fleetId,
+            destination_x: action.x,
+            destination_y: action.y,
+            warp_speed: action.warp,
+          },
+        ),
+      };
+    case "stage_colonize":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "colonize" && o.fleet_id === action.fleetId,
+          { type: "colonize", fleet_id: action.fleetId, planet_id: action.planetId },
+        ),
+      };
+    case "stage_transfer":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "transfer" && o.fleet_id === action.fleetId,
+          {
+            type: "transfer",
+            fleet_id: action.fleetId,
+            planet_id: action.planetId,
+            ironium: action.ironium,
+            boranium: action.boranium,
+            germanium: action.germanium,
+            colonists: action.colonists,
+          },
+        ),
+      };
+    case "stage_production":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "production" && o.planet_id === action.planetId,
+          { type: "production", planet_id: action.planetId, items: action.items },
+        ),
+      };
+    case "stage_research":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "research",
+          {
+            type: "research",
+            field: action.field as "weapons" | "propulsion" | "construction" | "electronics",
+            budget_pct: action.budgetPct,
+          },
+        ),
+      };
+    case "unstage":
+      return {
+        ...state,
+        stagedOrders: state.stagedOrders.filter((_, i) => i !== action.index),
+      };
+    case "start_targeting":
+      return { ...state, targetingFleetId: action.fleetId, targetingWarp: action.warp };
+    case "cancel_targeting":
+      return { ...state, targetingFleetId: null };
+    case "mark_submitted":
+      return { ...state, submitted: true };
+    case "center_on":
+      return { ...state, centerOn: { x: action.x, y: action.y } };
+    case "center_done":
+      return { ...state, centerOn: null };
+    case "error":
+      return { ...state, error: action.message };
+    default:
+      return state;
+  }
+}
+
+const StateContext = createContext<GameStateUI>(initialState);
+const DispatchContext = createContext<Dispatch<Action>>(() => {});
+
+export function GameStoreProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  return (
+    <StateContext.Provider value={state}>
+      <DispatchContext.Provider value={dispatch}>
+        {children}
+      </DispatchContext.Provider>
+    </StateContext.Provider>
+  );
+}
+
+export function useGameState(): GameStateUI {
+  return useContext(StateContext);
+}
+
+export function useGameDispatch(): Dispatch<Action> {
+  return useContext(DispatchContext);
+}

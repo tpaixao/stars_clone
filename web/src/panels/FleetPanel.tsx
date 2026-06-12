@@ -1,0 +1,193 @@
+// Fleet detail: composition, movement, colonize, cargo transfer.
+
+import { useState } from "react";
+import type { FleetView } from "../api/client";
+import { useGameDispatch, useGameState } from "../state/gameStore";
+
+export function FleetPanel({ fleet }: { fleet: FleetView }) {
+  const { view, stagedOrders, targetingFleetId } = useGameState();
+  const dispatch = useGameDispatch();
+  const [warp, setWarp] = useState(5);
+  const [colonists, setColonists] = useState(25000);
+  const mine = view != null && fleet.owner_id === view.player_id;
+
+  if (!view) return null;
+
+  const designs = new Map(view.ship_designs.map((d) => [d.id, d]));
+  const stagedMove = stagedOrders.find(
+    (o) => o.type === "move" && o.fleet_id === fleet.id,
+  );
+
+  const cargo = fleet.ships.reduce(
+    (acc, s) => ({
+      ironium: acc.ironium + (s.cargo_ironium ?? 0),
+      boranium: acc.boranium + (s.cargo_boranium ?? 0),
+      germanium: acc.germanium + (s.cargo_germanium ?? 0),
+      colonists: acc.colonists + (s.cargo_colonists ?? 0),
+    }),
+    { ironium: 0, boranium: 0, germanium: 0, colonists: 0 },
+  );
+  const fuel = fleet.ships.reduce((sum, s) => sum + s.fuel, 0);
+  const hasColonizer = fleet.ships.some(
+    (s) => designs.get(s.design_id)?.is_colonizer,
+  );
+
+  // Co-located planets
+  const at = (px: number, py: number) =>
+    Math.hypot(px - fleet.x, py - fleet.y) <= 0.1;
+  const atOwnPlanet = view.my_planets.find((p) => at(p.x, p.y));
+  const atUnownedPlanet = [...view.scanned_planets, ...(view.known_planets ?? [])].find(
+    (p) => p.owner_id == null && at(p.x, p.y),
+  );
+
+  const shipSummary = new Map<string, number>();
+  for (const s of fleet.ships) {
+    const name = designs.get(s.design_id)?.name ?? `design ${s.design_id}`;
+    shipSummary.set(name, (shipSummary.get(name) ?? 0) + 1);
+  }
+
+  return (
+    <div className="panel">
+      <h3>
+        {fleet.name}
+        {!mine && <span className="tag enemy">enemy</span>}
+      </h3>
+      <table className="stats">
+        <tbody>
+          <tr>
+            <td>Ships</td>
+            <td>
+              {[...shipSummary.entries()]
+                .map(([name, n]) => `${n}× ${name}`)
+                .join(", ")}
+            </td>
+          </tr>
+          <tr><td>Position</td><td>({fleet.x.toFixed(1)}, {fleet.y.toFixed(1)})</td></tr>
+          {mine && <tr><td>Fuel</td><td>{fuel}</td></tr>}
+          {mine && (
+            <tr>
+              <td>Cargo</td>
+              <td>
+                Fe {cargo.ironium} · Bo {cargo.boranium} · Ge {cargo.germanium} ·{" "}
+                {cargo.colonists.toLocaleString()} colonists
+              </td>
+            </tr>
+          )}
+          {fleet.destination_x != null && (
+            <tr>
+              <td>En route</td>
+              <td>
+                to ({fleet.destination_x?.toFixed(0)}, {fleet.destination_y?.toFixed(0)}) at warp{" "}
+                {fleet.warp_speed}
+              </td>
+            </tr>
+          )}
+          {stagedMove?.type === "move" && (
+            <tr>
+              <td>Staged move</td>
+              <td>
+                to ({stagedMove.destination_x.toFixed(0)}, {stagedMove.destination_y.toFixed(0)}) at
+                warp {stagedMove.warp_speed}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      {mine && (
+        <>
+          <h4>Movement</h4>
+          <div className="button-row">
+            <label>
+              Warp{" "}
+              <select value={warp} onChange={(e) => setWarp(Number(e.target.value))}>
+                {[...Array(10)].map((_, i) => (
+                  <option key={i + 1} value={i + 1}>{i + 1}</option>
+                ))}
+              </select>
+            </label>
+            {targetingFleetId === fleet.id ? (
+              <button onClick={() => dispatch({ type: "cancel_targeting" })}>
+                Cancel targeting
+              </button>
+            ) : (
+              <button
+                onClick={() =>
+                  dispatch({ type: "start_targeting", fleetId: fleet.id, warp })
+                }
+              >
+                Set destination…
+              </button>
+            )}
+          </div>
+
+          {hasColonizer && atUnownedPlanet && (
+            <>
+              <h4>Colonize</h4>
+              <button
+                disabled={cargo.colonists <= 0 || (atUnownedPlanet.hab ?? 0) < 1}
+                onClick={() =>
+                  dispatch({
+                    type: "stage_colonize",
+                    fleetId: fleet.id,
+                    planetId: atUnownedPlanet.id,
+                  })
+                }
+              >
+                Colonize {atUnownedPlanet.name} ({atUnownedPlanet.hab}% hab)
+              </button>
+              {cargo.colonists <= 0 && (
+                <p className="muted">Load colonists at an owned planet first.</p>
+              )}
+            </>
+          )}
+
+          {atOwnPlanet && (
+            <>
+              <h4>Transfer at {atOwnPlanet.name}</h4>
+              <div className="button-row">
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={colonists}
+                  onChange={(e) => setColonists(Number(e.target.value))}
+                />
+                <button
+                  onClick={() =>
+                    dispatch({
+                      type: "stage_transfer",
+                      fleetId: fleet.id,
+                      planetId: atOwnPlanet.id,
+                      ironium: 0,
+                      boranium: 0,
+                      germanium: 0,
+                      colonists,
+                    })
+                  }
+                >
+                  Load colonists
+                </button>
+                <button
+                  onClick={() =>
+                    dispatch({
+                      type: "stage_transfer",
+                      fleetId: fleet.id,
+                      planetId: atOwnPlanet.id,
+                      ironium: -cargo.ironium,
+                      boranium: -cargo.boranium,
+                      germanium: -cargo.germanium,
+                      colonists: -cargo.colonists,
+                    })
+                  }
+                >
+                  Unload all
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
