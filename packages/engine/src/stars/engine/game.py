@@ -10,7 +10,8 @@ from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, ShipDesign
 from ..models.player import Player
-from .generator import GalaxyGenerator, DEFAULT_SCOUT_DESIGN
+from . import designs
+from .generator import GalaxyGenerator
 
 
 @dataclass
@@ -132,8 +133,8 @@ def create_new_game(
     # Assign homeworlds
     generator.assign_homeworlds(galaxy, players)
 
-    # Create default ship design
-    ship_designs = {DEFAULT_SCOUT_DESIGN.id: DEFAULT_SCOUT_DESIGN}
+    # Full static design catalog; tech levels gate what each player can build
+    ship_designs = dict(designs.CATALOG)
 
     # Create starting fleets
     fleets = []

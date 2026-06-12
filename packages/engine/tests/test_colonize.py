@@ -1,0 +1,274 @@
+"""Tests for colonization and cargo transfer orders."""
+
+from stars.engine import designs
+from stars.engine.game import create_new_game
+from stars.engine.turn import TurnProcessor
+from stars.models.fleet import Fleet, Ship
+from stars.models.orders import ColonizeOrder, PlayerOrders, TransferCargoOrder
+
+
+def make_game():
+    game = create_new_game(["Alice", "Bob"], galaxy_size="small", seed=1)
+    alice = game.players[0]
+    home = game.galaxy.get_planet(alice.home_world_id)
+    return game, alice, home
+
+
+def add_colony_fleet(game, player, x, y, colonists=25_000):
+    """Add a fleet with a loaded colony ship at the given location."""
+    ship = Ship(
+        id=game.allocate_ship_id(),
+        design_id=designs.COLONY_SHIP.id,
+        fuel=designs.COLONY_SHIP.fuel_capacity,
+        cargo_colonists=colonists,
+    )
+    fleet = Fleet(
+        id=game.allocate_fleet_id(),
+        name="Colony Fleet",
+        owner_id=player.id,
+        x=x,
+        y=y,
+        ships=[ship],
+    )
+    game.add_fleet(fleet)
+    return fleet
+
+
+def find_habitable_unowned(game, race):
+    from stars.engine.habitability import habitability
+
+    for planet in game.galaxy.planets:
+        if planet.owner_id is None and habitability(race, planet) >= 1:
+            return planet
+    raise AssertionError("no habitable unowned planet in test galaxy")
+
+
+class TestColonize:
+    def test_successful_colonization(self):
+        game, alice, home = make_game()
+        target = find_habitable_unowned(game, alice.race)
+        fleet = add_colony_fleet(game, alice, target.x, target.y)
+        processor = TurnProcessor(game)
+
+        order = ColonizeOrder(fleet_id=fleet.id, planet_id=target.id)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+
+        assert result.order_results[0].success
+        assert target.owner_id == alice.id
+        assert target.population == 25_000
+        # single-ship fleet consumed entirely
+        assert game.get_fleet(fleet.id) is None
+        assert any(e.kind == "colonized" for e in game.events)
+
+    def test_cannot_colonize_owned_planet(self):
+        game, alice, home = make_game()
+        bob = game.players[1]
+        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        fleet = add_colony_fleet(game, alice, bob_home.x, bob_home.y)
+        processor = TurnProcessor(game)
+
+        order = ColonizeOrder(fleet_id=fleet.id, planet_id=bob_home.id)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
+
+    def test_must_be_at_planet(self):
+        game, alice, home = make_game()
+        target = find_habitable_unowned(game, alice.race)
+        fleet = add_colony_fleet(game, alice, target.x + 5, target.y)
+        processor = TurnProcessor(game)
+
+        order = ColonizeOrder(fleet_id=fleet.id, planet_id=target.id)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
+
+    def test_needs_loaded_colony_ship(self):
+        game, alice, home = make_game()
+        target = find_habitable_unowned(game, alice.race)
+        fleet = add_colony_fleet(game, alice, target.x, target.y, colonists=0)
+        processor = TurnProcessor(game)
+
+        order = ColonizeOrder(fleet_id=fleet.id, planet_id=target.id)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
+
+
+class TestTransferCargo:
+    def test_load_colonists(self):
+        game, alice, home = make_game()
+        fleet = add_colony_fleet(game, alice, home.x, home.y, colonists=0)
+        processor = TurnProcessor(game)
+        pop_before = home.population
+
+        order = TransferCargoOrder(
+            fleet_id=fleet.id, planet_id=home.id, colonists=25_000
+        )
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+
+        assert result.order_results[0].success
+        assert home.population == pop_before - 25_000
+        assert fleet.get_total_cargo()["colonists"] == 25_000
+
+    def test_unload_minerals(self):
+        game, alice, home = make_game()
+        fleet = add_colony_fleet(game, alice, home.x, home.y, colonists=0)
+        fleet.ships[0].cargo_ironium = 50
+        processor = TurnProcessor(game)
+        before = home.surface_ironium
+
+        order = TransferCargoOrder(fleet_id=fleet.id, planet_id=home.id, ironium=-50)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+
+        assert result.order_results[0].success
+        assert home.surface_ironium == before + 50
+        assert fleet.ships[0].cargo_ironium == 0
+
+    def test_capacity_enforced(self):
+        game, alice, home = make_game()
+        fleet = add_colony_fleet(game, alice, home.x, home.y, colonists=0)
+        processor = TurnProcessor(game)
+
+        # Colony ship holds 250 kT = 25,000 colonists; ask for more
+        order = TransferCargoOrder(
+            fleet_id=fleet.id, planet_id=home.id, colonists=30_000
+        )
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
+
+    def test_cannot_take_more_than_planet_has(self):
+        game, alice, home = make_game()
+        fleet = add_colony_fleet(game, alice, home.x, home.y, colonists=0)
+        home.surface_ironium = 10
+        processor = TurnProcessor(game)
+
+        order = TransferCargoOrder(fleet_id=fleet.id, planet_id=home.id, ironium=50)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
+
+    def test_cannot_transfer_at_foreign_planet(self):
+        game, alice, home = make_game()
+        bob = game.players[1]
+        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        fleet = add_colony_fleet(game, alice, bob_home.x, bob_home.y, colonists=0)
+        processor = TurnProcessor(game)
+
+        order = TransferCargoOrder(fleet_id=fleet.id, planet_id=bob_home.id, ironium=5)
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
+
+
+class TestFullColonizationFlow:
+    def test_build_load_fly_colonize(self):
+        """End-to-end: research tech, build colony ship, load, fly, colonize."""
+        from stars.models.orders import MoveOrder
+        from stars.models.production import ProductionItem
+        from stars.models.orders import SetProductionOrder
+
+        game, alice, home = make_game()
+        alice.tech_levels["construction"] = 1  # skip research wait
+
+        # Queue a colony ship
+        processor = TurnProcessor(game)
+        result = processor.process_orders(
+            PlayerOrders(
+                player_id=alice.id,
+                turn=game.turn,
+                orders=[
+                    SetProductionOrder(
+                        planet_id=home.id,
+                        items=[
+                            ProductionItem(
+                                item_type="ship",
+                                design_id=designs.COLONY_SHIP.id,
+                                quantity=1,
+                            )
+                        ],
+                    )
+                ],
+            )
+        )
+        assert result.order_results[0].success
+
+        # Run turns until the ship appears
+        colony_fleet = None
+        for _ in range(5):
+            TurnProcessor(game).process_full_turn([])
+            for fleet in game.get_player_fleets(alice.id):
+                ships = [
+                    s
+                    for s in fleet.ships
+                    if game.ship_designs[s.design_id].is_colonizer
+                ]
+                if ships:
+                    colony_fleet = fleet
+                    break
+            if colony_fleet:
+                break
+        assert colony_fleet is not None, "colony ship was never built"
+
+        target = find_habitable_unowned(game, alice.race)
+
+        # Load colonists and fly to target
+        TurnProcessor(game).process_full_turn(
+            [
+                PlayerOrders(
+                    player_id=alice.id,
+                    turn=game.turn,
+                    orders=[
+                        TransferCargoOrder(
+                            fleet_id=colony_fleet.id,
+                            planet_id=home.id,
+                            colonists=25_000,
+                        ),
+                        MoveOrder(
+                            fleet_id=colony_fleet.id,
+                            destination_x=target.x,
+                            destination_y=target.y,
+                            warp_speed=5,
+                        ),
+                    ],
+                )
+            ]
+        )
+
+        # Keep flying until arrival
+        for _ in range(30):
+            if not colony_fleet.is_moving():
+                break
+            TurnProcessor(game).process_full_turn([])
+        assert colony_fleet.distance_to(target.x, target.y) <= 0.1
+
+        # Colonize
+        results = TurnProcessor(game).process_full_turn(
+            [
+                PlayerOrders(
+                    player_id=alice.id,
+                    turn=game.turn,
+                    orders=[
+                        ColonizeOrder(
+                            fleet_id=colony_fleet.id, planet_id=target.id
+                        )
+                    ],
+                )
+            ]
+        )
+        assert results[0].order_results[0].success
+        assert target.owner_id == alice.id
+        assert target.population > 0

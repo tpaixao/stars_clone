@@ -18,8 +18,13 @@ from ..models.orders import (
     MoveOrder,
     SplitFleetOrder,
     MergeFleetOrder,
+    ColonizeOrder,
+    TransferCargoOrder,
+    SetProductionOrder,
+    SetResearchOrder,
     PlayerOrders,
 )
+from ..engine.designs import can_build as designs_can_build
 from ..engine.game import GameState
 from ..engine.scanner import Scanner, ScanResult
 from ..engine.turn import TurnResult, OrderResult
@@ -141,6 +146,7 @@ class Serializer:
             "cargo_boranium": ship.cargo_boranium,
             "cargo_germanium": ship.cargo_germanium,
             "cargo_colonists": ship.cargo_colonists,
+            "damage": ship.damage,
         }
 
     def dict_to_ship(self, data: Dict[str, Any]) -> Ship:
@@ -153,6 +159,7 @@ class Serializer:
             cargo_boranium=data.get("cargo_boranium", 0),
             cargo_germanium=data.get("cargo_germanium", 0),
             cargo_colonists=data.get("cargo_colonists", 0),
+            damage=data.get("damage", 0),
         )
 
     # --- Fleet ---
@@ -253,6 +260,15 @@ class Serializer:
             "fuel_capacity": design.fuel_capacity,
             "scanner_range": design.scanner_range,
             "warp_efficiency": design.warp_efficiency,
+            "attack": design.attack,
+            "hit_points": design.hit_points,
+            "cargo_capacity": design.cargo_capacity,
+            "is_colonizer": design.is_colonizer,
+            "cost_resources": design.cost_resources,
+            "cost_ironium": design.cost_ironium,
+            "cost_boranium": design.cost_boranium,
+            "cost_germanium": design.cost_germanium,
+            "tech_requirements": design.tech_requirements,
         }
 
     def dict_to_design(self, data: Dict[str, Any]) -> ShipDesign:
@@ -263,6 +279,15 @@ class Serializer:
             fuel_capacity=data.get("fuel_capacity", 100),
             scanner_range=data.get("scanner_range", 50.0),
             warp_efficiency=data.get("warp_efficiency", 1.0),
+            attack=data.get("attack", 0),
+            hit_points=data.get("hit_points", 20),
+            cargo_capacity=data.get("cargo_capacity", 0),
+            is_colonizer=data.get("is_colonizer", False),
+            cost_resources=data.get("cost_resources", 20),
+            cost_ironium=data.get("cost_ironium", 0),
+            cost_boranium=data.get("cost_boranium", 0),
+            cost_germanium=data.get("cost_germanium", 0),
+            tech_requirements=data.get("tech_requirements", {}),
         )
 
     # --- Game State ---
@@ -369,6 +394,34 @@ class Serializer:
                 "fleet_ids": order.fleet_ids,
                 "target_fleet_id": order.target_fleet_id,
             }
+        elif isinstance(order, ColonizeOrder):
+            return {
+                "type": "colonize",
+                "fleet_id": order.fleet_id,
+                "planet_id": order.planet_id,
+            }
+        elif isinstance(order, TransferCargoOrder):
+            return {
+                "type": "transfer",
+                "fleet_id": order.fleet_id,
+                "planet_id": order.planet_id,
+                "ironium": order.ironium,
+                "boranium": order.boranium,
+                "germanium": order.germanium,
+                "colonists": order.colonists,
+            }
+        elif isinstance(order, SetProductionOrder):
+            return {
+                "type": "production",
+                "planet_id": order.planet_id,
+                "items": [self.production_item_to_dict(i) for i in order.items],
+            }
+        elif isinstance(order, SetResearchOrder):
+            return {
+                "type": "research",
+                "field": order.field,
+                "budget_pct": order.budget_pct,
+            }
         else:
             raise ValueError(f"Unknown order type: {type(order)}")
 
@@ -392,6 +445,30 @@ class Serializer:
             return MergeFleetOrder(
                 fleet_ids=data.get("fleet_ids", []),
                 target_fleet_id=data["target_fleet_id"],
+            )
+        elif order_type == "colonize":
+            return ColonizeOrder(
+                fleet_id=data["fleet_id"],
+                planet_id=data["planet_id"],
+            )
+        elif order_type == "transfer":
+            return TransferCargoOrder(
+                fleet_id=data["fleet_id"],
+                planet_id=data["planet_id"],
+                ironium=data.get("ironium", 0),
+                boranium=data.get("boranium", 0),
+                germanium=data.get("germanium", 0),
+                colonists=data.get("colonists", 0),
+            )
+        elif order_type == "production":
+            return SetProductionOrder(
+                planet_id=data["planet_id"],
+                items=[self.dict_to_production_item(i) for i in data.get("items", [])],
+            )
+        elif order_type == "research":
+            return SetResearchOrder(
+                field=data["field"],
+                budget_pct=data.get("budget_pct", 15),
             )
         else:
             raise ValueError(f"Unknown order type: {order_type}")
@@ -420,8 +497,18 @@ class Serializer:
         player_id: int,
         scan_result: ScanResult,
         order_results: Optional[List[OrderResult]] = None,
+        events: Optional[List[GameEvent]] = None,
     ) -> Dict[str, Any]:
-        """Generate a player's view of the turn result."""
+        """Generate a player's fog-of-war-filtered view of the game.
+
+        This document is THE contract consumed by every client (web, CLI,
+        AI bots). Planet dicts are augmented with `hab`, the viewing player's
+        habitability rating for that planet.
+        """
+        from ..engine.habitability import habitability
+
+        player = game.get_player(player_id)
+
         my_planets = [p for p in scan_result.visible_planets if p.owner_id == player_id]
         my_fleets = [f for f in scan_result.visible_fleets if f.owner_id == player_id]
         scanned_planets = [
@@ -431,13 +518,35 @@ class Serializer:
             f for f in scan_result.visible_fleets if f.owner_id != player_id
         ]
 
+        def planet_view(planet: Planet) -> Dict[str, Any]:
+            d = self.planet_to_dict(planet)
+            d["hab"] = habitability(player.race, planet) if player else 0
+            return d
+
         result = {
             "player_id": player_id,
             "turn": game.turn,
-            "my_planets": [self.planet_to_dict(p) for p in my_planets],
+            "game_status": game.status,
+            "winner_id": game.winner_id,
+            "galaxy": {"width": game.galaxy.width, "height": game.galaxy.height},
+            "race": self.race_to_dict(player.race) if player else None,
+            "home_world_id": player.home_world_id if player else None,
+            "tech_levels": dict(player.tech_levels) if player else {},
+            "research_field": player.research_field if player else "",
+            "research_budget_pct": player.research_budget_pct if player else 0,
+            "research_progress": dict(player.research_progress) if player else {},
+            "ship_designs": [
+                {
+                    **self.design_to_dict(design),
+                    "available": designs_can_build(player, design) if player else False,
+                }
+                for design in game.ship_designs.values()
+            ],
+            "my_planets": [planet_view(p) for p in my_planets],
             "my_fleets": [self.fleet_to_dict(f) for f in my_fleets],
-            "scanned_planets": [self.planet_to_dict(p) for p in scanned_planets],
+            "scanned_planets": [planet_view(p) for p in scanned_planets],
             "scanned_fleets": [self.fleet_to_dict(f) for f in scanned_fleets],
+            "events": [self.event_to_dict(e) for e in (events or [])],
         }
 
         if order_results:

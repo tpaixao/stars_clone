@@ -1,14 +1,18 @@
-"""Planetary economy: resources, mining, population growth."""
+"""Planetary economy: resources, mining, production, population growth."""
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional, Tuple, TYPE_CHECKING
 
 from ..models.events import GameEvent
+from ..models.fleet import Fleet, Ship
 from ..models.galaxy import Planet
 from ..models.player import Race
 from . import rules
 from .habitability import habitability
+
+if TYPE_CHECKING:
+    from .game import GameState
 
 
 def planet_resources(planet: Planet) -> int:
@@ -86,3 +90,119 @@ def grow_population(planet: Planet, race: Race, turn: int) -> Optional[GameEvent
         planet.owner_id = None
         return event
     return None
+
+
+def item_unit_cost(game: "GameState", item_type: str, design_id: Optional[int]) -> Tuple[int, int, int, int]:
+    """Cost of one unit as (resources, ironium, boranium, germanium)."""
+    if item_type == "mine":
+        return rules.MINE_COST
+    if item_type == "factory":
+        return rules.FACTORY_COST
+    if item_type == "defense":
+        return rules.DEFENSE_COST
+    if item_type == "ship":
+        design = game.ship_designs[design_id]
+        return (
+            design.cost_resources,
+            design.cost_ironium,
+            design.cost_boranium,
+            design.cost_germanium,
+        )
+    raise ValueError(f"Unknown production item type: {item_type}")
+
+
+def process_production(game: "GameState", planet: Planet, available: int) -> None:
+    """Spend a planet's resource output down its production queue.
+
+    A unit "starts" only once its full mineral cost is on the surface
+    (minerals deducted up front). Resources then accumulate as progress until
+    the unit completes. An unaffordable mineral cost stalls the whole queue.
+    Leftover resources at the end of the queue are discarded.
+    """
+    while available > 0 and planet.production_queue:
+        item = planet.production_queue[0]
+        res_cost, ir_cost, bo_cost, ge_cost = item_unit_cost(
+            game, item.item_type, item.design_id
+        )
+
+        if not item.minerals_paid:
+            if (
+                planet.surface_ironium < ir_cost
+                or planet.surface_boranium < bo_cost
+                or planet.surface_germanium < ge_cost
+            ):
+                game.events.append(
+                    GameEvent(
+                        turn=game.turn,
+                        kind="production_stalled",
+                        text=(
+                            f"Production on {planet.name} is stalled: "
+                            f"not enough surface minerals for {item.item_type}."
+                        ),
+                        player_id=planet.owner_id,
+                        x=planet.x,
+                        y=planet.y,
+                    )
+                )
+                return
+            planet.surface_ironium -= ir_cost
+            planet.surface_boranium -= bo_cost
+            planet.surface_germanium -= ge_cost
+            item.minerals_paid = True
+
+        invest = min(available, res_cost - item.progress)
+        item.progress += invest
+        available -= invest
+
+        if item.progress >= res_cost:
+            _complete_unit(game, planet, item.item_type, item.design_id)
+            item.progress = 0
+            item.minerals_paid = False
+            item.quantity -= 1
+            if item.quantity <= 0:
+                planet.production_queue.pop(0)
+
+
+def _complete_unit(
+    game: "GameState", planet: Planet, item_type: str, design_id: Optional[int]
+) -> None:
+    """Apply the effect of one completed production unit."""
+    if item_type == "mine":
+        planet.mines += 1
+        return
+    if item_type == "factory":
+        planet.factories += 1
+        return
+    if item_type == "defense":
+        planet.defenses += 1
+        return
+
+    # Ship: spawn as a new single-ship fleet in orbit
+    design = game.ship_designs[design_id]
+    ship = Ship(
+        id=game.allocate_ship_id(),
+        design_id=design.id,
+        fuel=design.fuel_capacity,
+    )
+    fleet = Fleet(
+        id=game.allocate_fleet_id(),
+        name=f"{design.name} #{game.next_fleet_id - 1}",
+        owner_id=planet.owner_id,
+        x=planet.x,
+        y=planet.y,
+        ships=[ship],
+    )
+    game.add_fleet(fleet)
+    player = game.get_player(planet.owner_id)
+    if player:
+        player.known_fleets.add(fleet.id)
+    game.events.append(
+        GameEvent(
+            turn=game.turn,
+            kind="ship_built",
+            text=f"{planet.name} has built a new {design.name}.",
+            player_id=planet.owner_id,
+            x=planet.x,
+            y=planet.y,
+        )
+    )

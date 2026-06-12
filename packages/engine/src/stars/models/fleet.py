@@ -16,6 +16,19 @@ class ShipDesign:
     fuel_capacity: int = 100
     scanner_range: float = 50.0  # Light-years
     warp_efficiency: float = 1.0  # Fuel per LY at warp 1
+    # Combat
+    attack: int = 0
+    hit_points: int = 20
+    # Cargo (kT; colonists count against this via COLONISTS_PER_KT)
+    cargo_capacity: int = 0
+    is_colonizer: bool = False
+    # Build cost
+    cost_resources: int = 20
+    cost_ironium: int = 0
+    cost_boranium: int = 0
+    cost_germanium: int = 0
+    # Tech levels required to build, e.g. {"weapons": 2}
+    tech_requirements: Dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -25,11 +38,13 @@ class Ship:
     id: int
     design_id: int
     fuel: int = 100
-    # Cargo (simplified for MVP)
+    # Cargo (kT of minerals; colonists as individuals)
     cargo_ironium: int = 0
     cargo_boranium: int = 0
     cargo_germanium: int = 0
-    cargo_colonists: int = 0  # In thousands
+    cargo_colonists: int = 0
+    # Accumulated combat damage
+    damage: int = 0
 
 
 @dataclass
@@ -87,3 +102,28 @@ class Fleet:
             consumed = min(ship.fuel, remaining)
             ship.fuel -= consumed
             remaining -= consumed
+
+    def get_cargo_capacity(self, designs: Dict[int, ShipDesign]) -> int:
+        """Total cargo capacity (kT) across all ships."""
+        return sum(
+            designs.get(s.design_id, ShipDesign(0, "default")).cargo_capacity
+            for s in self.ships
+        )
+
+    def get_cargo_used(self, colonists_per_kt: int) -> int:
+        """Cargo space (kT) currently used across all ships."""
+        used = 0
+        for s in self.ships:
+            used += s.cargo_ironium + s.cargo_boranium + s.cargo_germanium
+            # Round colonists up to whole kT
+            used += -(-s.cargo_colonists // colonists_per_kt)
+        return used
+
+    def get_total_cargo(self) -> Dict[str, int]:
+        """Total carried cargo by kind."""
+        return {
+            "ironium": sum(s.cargo_ironium for s in self.ships),
+            "boranium": sum(s.cargo_boranium for s in self.ships),
+            "germanium": sum(s.cargo_germanium for s in self.ships),
+            "colonists": sum(s.cargo_colonists for s in self.ships),
+        }

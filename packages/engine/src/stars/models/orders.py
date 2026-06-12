@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Union, List
+
+from .production import ProductionItem
 
 
 @dataclass
@@ -44,8 +46,59 @@ class MergeFleetOrder:
             self.fleet_ids = []
 
 
+@dataclass
+class ColonizeOrder:
+    """Colonize an unowned planet with a co-located colony ship."""
+
+    type: str = "colonize"
+    fleet_id: int = 0
+    planet_id: int = 0
+
+
+@dataclass
+class TransferCargoOrder:
+    """Transfer cargo between a fleet and a co-located planet.
+
+    Positive amounts load from planet to fleet; negative amounts unload.
+    """
+
+    type: str = "transfer"
+    fleet_id: int = 0
+    planet_id: int = 0
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+    colonists: int = 0
+
+
+@dataclass
+class SetProductionOrder:
+    """Replace a planet's entire production queue."""
+
+    type: str = "production"
+    planet_id: int = 0
+    items: List[ProductionItem] = field(default_factory=list)
+
+
+@dataclass
+class SetResearchOrder:
+    """Set the player's research field and budget."""
+
+    type: str = "research"
+    field: str = "construction"
+    budget_pct: int = 15
+
+
 # Union type for all orders
-Order = Union[MoveOrder, SplitFleetOrder, MergeFleetOrder]
+Order = Union[
+    MoveOrder,
+    SplitFleetOrder,
+    MergeFleetOrder,
+    ColonizeOrder,
+    TransferCargoOrder,
+    SetProductionOrder,
+    SetResearchOrder,
+]
 
 
 @dataclass

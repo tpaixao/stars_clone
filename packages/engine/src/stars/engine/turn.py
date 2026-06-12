@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, List
 
-from ..models.orders import Order, MoveOrder, SplitFleetOrder, MergeFleetOrder, PlayerOrders
+from ..models.events import GameEvent
+from ..models.orders import (
+    Order,
+    MoveOrder,
+    SplitFleetOrder,
+    MergeFleetOrder,
+    ColonizeOrder,
+    TransferCargoOrder,
+    SetProductionOrder,
+    SetResearchOrder,
+    PlayerOrders,
+)
 from ..models.fleet import Fleet, Ship
-from . import economy
+from ..models.player import RESEARCH_FIELDS
+from ..models.production import ITEM_TYPES
+from . import designs, economy, research, rules
 from .game import GameState
+from .habitability import habitability
 from .scanner import Scanner
 
 
@@ -28,6 +42,7 @@ class TurnResult:
     player_id: int
     turn: int
     order_results: List[OrderResult]
+    events: List[GameEvent] = field(default_factory=list)
 
 
 class TurnProcessor:
@@ -36,6 +51,17 @@ class TurnProcessor:
     def __init__(self, game: GameState):
         self.game = game
         self.scanner = Scanner(game.ship_designs)
+        # Order handler registry: type -> (validate(order, player_id) -> error | None,
+        #                                  execute(order, player_id) -> success message)
+        self._handlers = {
+            MoveOrder: (self.validate_move_order, self._exec_move),
+            SplitFleetOrder: (self.validate_split_order, self._exec_split),
+            MergeFleetOrder: (self.validate_merge_order, self._exec_merge),
+            ColonizeOrder: (self.validate_colonize_order, self._exec_colonize),
+            TransferCargoOrder: (self.validate_transfer_order, self._exec_transfer),
+            SetProductionOrder: (self.validate_production_order, self._exec_production),
+            SetResearchOrder: (self.validate_research_order, self._exec_research),
+        }
 
     def validate_move_order(self, order: MoveOrder, player_id: int) -> Optional[str]:
         """Validate a move order. Returns error message or None if valid."""
@@ -98,6 +124,119 @@ class TurnProcessor:
                 return f"Fleet {fid} not at same location as target"
         return None
 
+    def validate_colonize_order(
+        self, order: ColonizeOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a colonize order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        if planet is None:
+            return f"Planet {order.planet_id} not found"
+        if planet.owner_id is not None:
+            return f"{planet.name} is already inhabited"
+        if fleet.distance_to(planet.x, planet.y) > 0.1:
+            return f"Fleet {order.fleet_id} is not at {planet.name}"
+        colonizer = self._find_colonizer(fleet)
+        if colonizer is None:
+            return "Fleet has no colony ship"
+        if colonizer.cargo_colonists <= 0:
+            return "Colony ship is not carrying colonists"
+        player = self.game.get_player(player_id)
+        if habitability(player.race, planet) < 1:
+            return f"{planet.name} is not habitable for your race"
+        return None
+
+    def _find_colonizer(self, fleet: Fleet) -> Optional[Ship]:
+        """Find a colonizer ship in the fleet (prefers one carrying colonists)."""
+        candidates = [
+            s
+            for s in fleet.ships
+            if self.game.ship_designs.get(s.design_id)
+            and self.game.ship_designs[s.design_id].is_colonizer
+        ]
+        if not candidates:
+            return None
+        loaded = [s for s in candidates if s.cargo_colonists > 0]
+        return loaded[0] if loaded else candidates[0]
+
+    def validate_transfer_order(
+        self, order: TransferCargoOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a cargo transfer order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        if planet is None:
+            return f"Planet {order.planet_id} not found"
+        if planet.owner_id != player_id:
+            return f"{planet.name} is not owned by player"
+        if fleet.distance_to(planet.x, planet.y) > 0.1:
+            return f"Fleet {order.fleet_id} is not at {planet.name}"
+
+        # Availability: positive = load from planet, negative = unload from fleet
+        cargo = fleet.get_total_cargo()
+        for amount, planet_stock, fleet_stock, label in (
+            (order.ironium, planet.surface_ironium, cargo["ironium"], "ironium"),
+            (order.boranium, planet.surface_boranium, cargo["boranium"], "boranium"),
+            (order.germanium, planet.surface_germanium, cargo["germanium"], "germanium"),
+            (order.colonists, planet.population, cargo["colonists"], "colonists"),
+        ):
+            if amount > 0 and amount > planet_stock:
+                return f"Not enough {label} on {planet.name}"
+            if amount < 0 and -amount > fleet_stock:
+                return f"Not enough {label} aboard fleet"
+
+        # Capacity check for the net load
+        loaded_kt = (
+            max(order.ironium, 0) + max(order.boranium, 0) + max(order.germanium, 0)
+        )
+        loaded_kt += -(-max(order.colonists, 0) // rules.COLONISTS_PER_KT)
+        capacity = fleet.get_cargo_capacity(self.game.ship_designs)
+        used = fleet.get_cargo_used(rules.COLONISTS_PER_KT)
+        if used + loaded_kt > capacity:
+            return "Not enough cargo space in fleet"
+        return None
+
+    def validate_production_order(
+        self, order: SetProductionOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a production queue order."""
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        if planet is None:
+            return f"Planet {order.planet_id} not found"
+        if planet.owner_id != player_id:
+            return f"{planet.name} is not owned by player"
+        player = self.game.get_player(player_id)
+        for item in order.items:
+            if item.item_type not in ITEM_TYPES:
+                return f"Unknown production item type: {item.item_type}"
+            if item.quantity < 1:
+                return "Production quantity must be at least 1"
+            if item.item_type == "ship":
+                design = self.game.ship_designs.get(item.design_id)
+                if design is None:
+                    return f"Ship design {item.design_id} not found"
+                if not designs.can_build(player, design):
+                    return f"Tech requirements not met for {design.name}"
+        return None
+
+    def validate_research_order(
+        self, order: SetResearchOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a research order."""
+        if order.field not in RESEARCH_FIELDS:
+            return f"Unknown research field: {order.field}"
+        if not 0 <= order.budget_pct <= 100:
+            return "Research budget must be between 0 and 100 percent"
+        return None
+
     def execute_move_order(self, order: MoveOrder) -> None:
         """Execute a move order."""
         fleet = self.game.get_fleet(order.fleet_id)
@@ -148,36 +287,154 @@ class TurnProcessor:
                 # Remove merged fleet
                 self.game.remove_fleet(fid)
 
+    # --- Executor wrappers (uniform signature for the handler registry) ---
+
+    def _exec_move(self, order: MoveOrder, player_id: int) -> str:
+        self.execute_move_order(order)
+        return "Move order accepted"
+
+    def _exec_split(self, order: SplitFleetOrder, player_id: int) -> str:
+        self.execute_split_order(order, player_id)
+        return "Fleet split"
+
+    def _exec_merge(self, order: MergeFleetOrder, player_id: int) -> str:
+        self.execute_merge_order(order)
+        return "Fleets merged"
+
+    def _exec_colonize(self, order: ColonizeOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        colonizer = self._find_colonizer(fleet)
+
+        planet.owner_id = player_id
+        planet.population = colonizer.cargo_colonists
+        # Unload any minerals the colony ship carried
+        planet.surface_ironium += colonizer.cargo_ironium
+        planet.surface_boranium += colonizer.cargo_boranium
+        planet.surface_germanium += colonizer.cargo_germanium
+
+        # The colony ship is consumed
+        fleet.ships.remove(colonizer)
+        if not fleet.ships:
+            self.game.remove_fleet(fleet.id)
+
+        player = self.game.get_player(player_id)
+        player.known_planets.add(planet.id)
+        self.game.events.append(
+            GameEvent(
+                turn=self.game.turn,
+                kind="colonized",
+                text=f"Your colonists have settled {planet.name}.",
+                player_id=player_id,
+                x=planet.x,
+                y=planet.y,
+            )
+        )
+        return f"Colonized {planet.name}"
+
+    def _exec_transfer(self, order: TransferCargoOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        planet = self.game.galaxy.get_planet(order.planet_id)
+
+        planet.surface_ironium -= order.ironium
+        planet.surface_boranium -= order.boranium
+        planet.surface_germanium -= order.germanium
+        planet.population -= order.colonists
+        self._adjust_fleet_cargo(fleet, "cargo_ironium", order.ironium)
+        self._adjust_fleet_cargo(fleet, "cargo_boranium", order.boranium)
+        self._adjust_fleet_cargo(fleet, "cargo_germanium", order.germanium)
+        self._adjust_fleet_cargo(fleet, "cargo_colonists", order.colonists)
+        return f"Cargo transferred at {planet.name}"
+
+    def _adjust_fleet_cargo(self, fleet: Fleet, attr: str, amount: int) -> None:
+        """Distribute a cargo delta across the fleet's ships.
+
+        Loading fills ships with cargo capacity in order; unloading drains
+        them in order. Validation has already guaranteed feasibility.
+        """
+        if amount == 0:
+            return
+        if amount > 0:
+            remaining = amount
+            for ship in fleet.ships:
+                design = self.game.ship_designs.get(ship.design_id)
+                if design is None or design.cargo_capacity <= 0:
+                    continue
+                used = (
+                    ship.cargo_ironium
+                    + ship.cargo_boranium
+                    + ship.cargo_germanium
+                    + -(-ship.cargo_colonists // rules.COLONISTS_PER_KT)
+                )
+                free_kt = design.cargo_capacity - used
+                if free_kt <= 0:
+                    continue
+                if attr == "cargo_colonists":
+                    take = min(remaining, free_kt * rules.COLONISTS_PER_KT)
+                else:
+                    take = min(remaining, free_kt)
+                setattr(ship, attr, getattr(ship, attr) + take)
+                remaining -= take
+                if remaining <= 0:
+                    return
+        else:
+            remaining = -amount
+            for ship in fleet.ships:
+                take = min(remaining, getattr(ship, attr))
+                setattr(ship, attr, getattr(ship, attr) - take)
+                remaining -= take
+                if remaining <= 0:
+                    return
+
+    def _exec_production(self, order: SetProductionOrder, player_id: int) -> str:
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        # Preserve work in progress when the head of the queue is unchanged;
+        # otherwise refund the old head's already-paid minerals.
+        if planet.production_queue:
+            old_head = planet.production_queue[0]
+            new_head = order.items[0] if order.items else None
+            if (
+                new_head is not None
+                and old_head.item_type == new_head.item_type
+                and old_head.design_id == new_head.design_id
+            ):
+                new_head.progress = old_head.progress
+                new_head.minerals_paid = old_head.minerals_paid
+            elif old_head.minerals_paid:
+                _, ir, bo, ge = economy.item_unit_cost(
+                    self.game, old_head.item_type, old_head.design_id
+                )
+                planet.surface_ironium += ir
+                planet.surface_boranium += bo
+                planet.surface_germanium += ge
+
+        planet.production_queue = list(order.items)
+        return f"Production queue updated for {planet.name}"
+
+    def _exec_research(self, order: SetResearchOrder, player_id: int) -> str:
+        player = self.game.get_player(player_id)
+        player.research_field = order.field
+        player.research_budget_pct = order.budget_pct
+        return f"Research set to {order.field} at {order.budget_pct}%"
+
     def process_orders(
         self, player_orders: PlayerOrders
     ) -> TurnResult:
-        """Process all orders from a player."""
+        """Process all orders from a player via the handler registry."""
         results: List[OrderResult] = []
 
         for order in player_orders.orders:
-            if isinstance(order, MoveOrder):
-                error = self.validate_move_order(order, player_orders.player_id)
-                if error:
-                    results.append(OrderResult(False, error, order))
-                else:
-                    self.execute_move_order(order)
-                    results.append(OrderResult(True, "Move order accepted", order))
-
-            elif isinstance(order, SplitFleetOrder):
-                error = self.validate_split_order(order, player_orders.player_id)
-                if error:
-                    results.append(OrderResult(False, error, order))
-                else:
-                    self.execute_split_order(order, player_orders.player_id)
-                    results.append(OrderResult(True, "Fleet split", order))
-
-            elif isinstance(order, MergeFleetOrder):
-                error = self.validate_merge_order(order, player_orders.player_id)
-                if error:
-                    results.append(OrderResult(False, error, order))
-                else:
-                    self.execute_merge_order(order)
-                    results.append(OrderResult(True, "Fleets merged", order))
+            handler = self._handlers.get(type(order))
+            if handler is None:
+                results.append(OrderResult(False, f"Unknown order type: {type(order).__name__}", order))
+                continue
+            validate, execute = handler
+            error = validate(order, player_orders.player_id)
+            if error:
+                results.append(OrderResult(False, error, order))
+            else:
+                message = execute(order, player_orders.player_id)
+                results.append(OrderResult(True, message, order))
 
         return TurnResult(
             player_id=player_orders.player_id,
@@ -221,11 +478,58 @@ class TurnProcessor:
                     fleet.x += dx * ratio
                     fleet.y += dy * ratio
 
+    def process_refueling(self) -> None:
+        """Fleets in orbit of a friendly planet refuel to capacity."""
+        for fleet in self.game.fleets:
+            for planet in self.game.galaxy.planets:
+                if (
+                    planet.owner_id == fleet.owner_id
+                    and fleet.distance_to(planet.x, planet.y) <= 0.1
+                ):
+                    for ship in fleet.ships:
+                        design = self.game.ship_designs.get(ship.design_id)
+                        if design:
+                            ship.fuel = design.fuel_capacity
+                    break
+
     def process_economy(self) -> None:
-        """Mining phase: extract minerals on every owned, populated planet."""
-        for planet in self.game.galaxy.planets:
-            if planet.owner_id is not None and planet.population > 0:
-                economy.process_mining(planet)
+        """Economy phase: mining, then research funding, then production.
+
+        Each player's research budget percentage is skimmed off every
+        planet's resource output before production spends the rest.
+        """
+        owned = [
+            p
+            for p in self.game.galaxy.planets
+            if p.owner_id is not None and p.population > 0
+        ]
+
+        for planet in owned:
+            economy.process_mining(planet)
+
+        # Research: skim budget off each planet's output, credit per player
+        research_budgets = {p.id: 0 for p in self.game.players}
+        production_funds = {}
+        for planet in owned:
+            player = self.game.get_player(planet.owner_id)
+            if player is None:
+                continue
+            resources = economy.planet_resources(planet)
+            to_research = resources * player.research_budget_pct // 100
+            research_budgets[player.id] += to_research
+            production_funds[planet.id] = resources - to_research
+
+        for player in self.game.players:
+            event = research.apply_research(
+                player, research_budgets.get(player.id, 0), self.game.turn
+            )
+            if event:
+                self.game.events.append(event)
+
+        for planet in owned:
+            funds = production_funds.get(planet.id, 0)
+            if funds > 0 and planet.production_queue:
+                economy.process_production(self.game, planet, funds)
 
     def process_growth(self) -> None:
         """Population growth/death phase for every owned planet."""
@@ -261,10 +565,13 @@ class TurnProcessor:
         Canonical phase order:
         1. Player orders (validated and applied per player, in player order)
         2. Fleet movement
-        3. Economy: mining
+        3. Economy: mining -> research funding -> production
         4. Population growth/death
         5. Scanning / fog-of-war update
         6. Turn counter advance
+
+        Each TurnResult carries the events relevant to that player
+        (their own plus broadcasts).
         """
         self.game.events = []
         results = []
@@ -274,10 +581,11 @@ class TurnProcessor:
             result = self.process_orders(player_orders)
             results.append(result)
 
-        # 2. Movement
+        # 2. Movement (then free refuel at friendly planets)
         self.process_movement()
+        self.process_refueling()
 
-        # 3. Economy (mining)
+        # 3. Economy (mining -> research -> production)
         self.process_economy()
 
         # 4. Population growth
@@ -288,5 +596,13 @@ class TurnProcessor:
 
         # 6. Advance turn
         self.advance_turn()
+
+        # Bucket events per player (own + broadcast)
+        for result in results:
+            result.events = [
+                e
+                for e in self.game.events
+                if e.player_id is None or e.player_id == result.player_id
+            ]
 
         return results

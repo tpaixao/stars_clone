@@ -9,16 +9,7 @@ from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, Ship, ShipDesign
 from ..models.player import Player, Race
 from . import rules
-
-
-# Default ship design for starting scout
-DEFAULT_SCOUT_DESIGN = ShipDesign(
-    id=1,
-    name="Long Range Scout",
-    fuel_capacity=100,
-    scanner_range=60.0,
-    warp_efficiency=1.0,
-)
+from .designs import SCOUT as DEFAULT_SCOUT_DESIGN
 
 # Planet name components
 NAME_PREFIXES = [
