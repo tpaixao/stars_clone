@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional, List
 
+from .production import ProductionItem
+
 
 @dataclass
 class Planet:
@@ -24,8 +26,22 @@ class Planet:
     germanium: int
     # Ownership
     owner_id: Optional[int] = None
-    # Population (in thousands)
+    # Population (absolute number of colonists)
     population: int = 0
+    # Infrastructure
+    mines: int = 0
+    factories: int = 0
+    defenses: int = 0
+    # Surface mineral stockpiles (kT)
+    surface_ironium: int = 0
+    surface_boranium: int = 0
+    surface_germanium: int = 0
+    # Cumulative mining counters for concentration depletion
+    mined_ironium_total: int = 0
+    mined_boranium_total: int = 0
+    mined_germanium_total: int = 0
+    # Production
+    production_queue: List[ProductionItem] = field(default_factory=list)
 
     def distance_to(self, x: float, y: float) -> float:
         """Calculate distance to a point in light-years."""

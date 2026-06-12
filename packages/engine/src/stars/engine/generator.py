@@ -8,6 +8,7 @@ from typing import Optional, List
 from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, Ship, ShipDesign
 from ..models.player import Player, Race
+from . import rules
 
 
 # Default ship design for starting scout
@@ -95,11 +96,13 @@ class GalaxyGenerator:
         return Galaxy(width=width, height=height, planets=planets)
 
     def generate_homeworld(
-        self, planet: Planet, player: Player, population: int = 25000
+        self, planet: Planet, player: Player, population: Optional[int] = None
     ) -> None:
         """Set up a planet as a player's homeworld."""
         planet.owner_id = player.id
-        planet.population = population
+        planet.population = (
+            population if population is not None else rules.HOMEWORLD_POPULATION
+        )
         # Set environment to player's ideal
         planet.gravity = player.race.ideal_gravity
         planet.temperature = player.race.ideal_temperature
@@ -108,6 +111,12 @@ class GalaxyGenerator:
         planet.ironium = self.rng.randint(50, 100)
         planet.boranium = self.rng.randint(50, 100)
         planet.germanium = self.rng.randint(50, 100)
+        # Starting infrastructure and stockpiles
+        planet.mines = rules.HOMEWORLD_MINES
+        planet.factories = rules.HOMEWORLD_FACTORIES
+        planet.surface_ironium = rules.HOMEWORLD_SURFACE_MINERALS
+        planet.surface_boranium = rules.HOMEWORLD_SURFACE_MINERALS
+        planet.surface_germanium = rules.HOMEWORLD_SURFACE_MINERALS
         player.home_world_id = planet.id
         player.known_planets.add(planet.id)
 

@@ -6,9 +6,13 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import random as _random
+
+from ..models.events import GameEvent
 from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, Ship, ShipDesign
-from ..models.player import Player, Race
+from ..models.player import Player, Race, default_tech_levels, default_research_progress
+from ..models.production import ProductionItem
 from ..models.orders import (
     Order,
     MoveOrder,
@@ -41,6 +45,18 @@ class Serializer:
             "germanium": planet.germanium,
             "owner_id": planet.owner_id,
             "population": planet.population,
+            "mines": planet.mines,
+            "factories": planet.factories,
+            "defenses": planet.defenses,
+            "surface_ironium": planet.surface_ironium,
+            "surface_boranium": planet.surface_boranium,
+            "surface_germanium": planet.surface_germanium,
+            "mined_ironium_total": planet.mined_ironium_total,
+            "mined_boranium_total": planet.mined_boranium_total,
+            "mined_germanium_total": planet.mined_germanium_total,
+            "production_queue": [
+                self.production_item_to_dict(item) for item in planet.production_queue
+            ],
         }
 
     def dict_to_planet(self, data: Dict[str, Any]) -> Planet:
@@ -58,6 +74,41 @@ class Serializer:
             germanium=data["germanium"],
             owner_id=data.get("owner_id"),
             population=data.get("population", 0),
+            mines=data.get("mines", 0),
+            factories=data.get("factories", 0),
+            defenses=data.get("defenses", 0),
+            surface_ironium=data.get("surface_ironium", 0),
+            surface_boranium=data.get("surface_boranium", 0),
+            surface_germanium=data.get("surface_germanium", 0),
+            mined_ironium_total=data.get("mined_ironium_total", 0),
+            mined_boranium_total=data.get("mined_boranium_total", 0),
+            mined_germanium_total=data.get("mined_germanium_total", 0),
+            production_queue=[
+                self.dict_to_production_item(d)
+                for d in data.get("production_queue", [])
+            ],
+        )
+
+    # --- Production ---
+
+    def production_item_to_dict(self, item: ProductionItem) -> Dict[str, Any]:
+        """Convert a production queue item to a dictionary."""
+        return {
+            "item_type": item.item_type,
+            "quantity": item.quantity,
+            "design_id": item.design_id,
+            "progress": item.progress,
+            "minerals_paid": item.minerals_paid,
+        }
+
+    def dict_to_production_item(self, data: Dict[str, Any]) -> ProductionItem:
+        """Convert a dictionary to a production queue item."""
+        return ProductionItem(
+            item_type=data["item_type"],
+            quantity=data.get("quantity", 1),
+            design_id=data.get("design_id"),
+            progress=data.get("progress", 0),
+            minerals_paid=data.get("minerals_paid", False),
         )
 
     # --- Galaxy ---
@@ -144,6 +195,7 @@ class Serializer:
             "ideal_gravity": race.ideal_gravity,
             "ideal_temperature": race.ideal_temperature,
             "ideal_radiation": race.ideal_radiation,
+            "growth_rate": race.growth_rate,
         }
 
     def dict_to_race(self, data: Dict[str, Any]) -> Race:
@@ -154,6 +206,7 @@ class Serializer:
             ideal_gravity=data.get("ideal_gravity", 50),
             ideal_temperature=data.get("ideal_temperature", 50),
             ideal_radiation=data.get("ideal_radiation", 50),
+            growth_rate=data.get("growth_rate", 0.10),
         )
 
     # --- Player ---
@@ -165,8 +218,13 @@ class Serializer:
             "name": player.name,
             "race": self.race_to_dict(player.race),
             "home_world_id": player.home_world_id,
-            "known_planets": list(player.known_planets),
-            "known_fleets": list(player.known_fleets),
+            "known_planets": sorted(player.known_planets),
+            "known_fleets": sorted(player.known_fleets),
+            "tech_levels": player.tech_levels,
+            "research_field": player.research_field,
+            "research_budget_pct": player.research_budget_pct,
+            "research_progress": player.research_progress,
+            "eliminated": player.eliminated,
         }
 
     def dict_to_player(self, data: Dict[str, Any]) -> Player:
@@ -178,6 +236,11 @@ class Serializer:
             home_world_id=data.get("home_world_id"),
             known_planets=set(data.get("known_planets", [])),
             known_fleets=set(data.get("known_fleets", [])),
+            tech_levels=data.get("tech_levels") or default_tech_levels(),
+            research_field=data.get("research_field", "construction"),
+            research_budget_pct=data.get("research_budget_pct", 15),
+            research_progress=data.get("research_progress") or default_research_progress(),
+            eliminated=data.get("eliminated", False),
         )
 
     # --- Ship Design ---
@@ -217,11 +280,16 @@ class Serializer:
             },
             "next_fleet_id": game.next_fleet_id,
             "next_ship_id": game.next_ship_id,
+            "seed": game.seed,
+            "rng_state": self._rng_state_to_json(game.rng),
+            "status": game.status,
+            "winner_id": game.winner_id,
+            "events": [self.event_to_dict(e) for e in game.events],
         }
 
     def dict_to_game(self, data: Dict[str, Any]) -> GameState:
         """Convert a dictionary to game state."""
-        return GameState(
+        game = GameState(
             turn=data["turn"],
             galaxy=self.dict_to_galaxy(data["galaxy"]),
             players=[self.dict_to_player(p) for p in data["players"]],
@@ -232,6 +300,48 @@ class Serializer:
             },
             next_fleet_id=data.get("next_fleet_id", 1),
             next_ship_id=data.get("next_ship_id", 1),
+            seed=data.get("seed", 0),
+            status=data.get("status", "active"),
+            winner_id=data.get("winner_id"),
+            events=[self.dict_to_event(e) for e in data.get("events", [])],
+        )
+        rng_state = data.get("rng_state")
+        if rng_state is not None:
+            game.rng.setstate(self._json_to_rng_state(rng_state))
+        return game
+
+    @staticmethod
+    def _rng_state_to_json(rng: _random.Random) -> List[Any]:
+        version, internal, gauss_next = rng.getstate()
+        return [version, list(internal), gauss_next]
+
+    @staticmethod
+    def _json_to_rng_state(state: List[Any]) -> Any:
+        version, internal, gauss_next = state
+        return (version, tuple(internal), gauss_next)
+
+    # --- Events ---
+
+    def event_to_dict(self, event: GameEvent) -> Dict[str, Any]:
+        """Convert a game event to a dictionary."""
+        return {
+            "turn": event.turn,
+            "kind": event.kind,
+            "text": event.text,
+            "player_id": event.player_id,
+            "x": event.x,
+            "y": event.y,
+        }
+
+    def dict_to_event(self, data: Dict[str, Any]) -> GameEvent:
+        """Convert a dictionary to a game event."""
+        return GameEvent(
+            turn=data["turn"],
+            kind=data["kind"],
+            text=data["text"],
+            player_id=data.get("player_id"),
+            x=data.get("x"),
+            y=data.get("y"),
         )
 
     # --- Orders ---

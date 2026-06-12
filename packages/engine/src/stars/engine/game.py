@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict
 
+from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, ShipDesign
 from ..models.player import Player
@@ -22,6 +24,19 @@ class GameState:
     ship_designs: Dict[int, ShipDesign] = field(default_factory=dict)
     next_fleet_id: int = 1
     next_ship_id: int = 1
+    # Seeded RNG: ALL randomness during turn processing must come from here
+    # so that same seed + same orders => identical game (replay/determinism).
+    seed: int = 0
+    rng: Optional[random.Random] = field(default=None, repr=False, compare=False)
+    # Lifecycle
+    status: str = "active"  # "active" | "finished"
+    winner_id: Optional[int] = None
+    # Events generated during the most recent turn processing
+    events: List[GameEvent] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.rng is None:
+            self.rng = random.Random(self.seed)
 
     def get_player(self, player_id: int) -> Optional[Player]:
         """Get a player by ID."""
@@ -92,6 +107,8 @@ def create_new_game(
     }
     width, height, num_planets = sizes.get(galaxy_size, sizes["medium"])
 
+    if seed is None:
+        seed = random.randrange(2**31)
     generator = GalaxyGenerator(seed)
 
     # Generate galaxy
@@ -144,4 +161,6 @@ def create_new_game(
         ship_designs=ship_designs,
         next_fleet_id=fleet_id,
         next_ship_id=ship_id,
+        seed=seed,
+        rng=random.Random(seed),
     )

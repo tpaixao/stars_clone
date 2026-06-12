@@ -7,6 +7,7 @@ from typing import Optional, List
 
 from ..models.orders import Order, MoveOrder, SplitFleetOrder, MergeFleetOrder, PlayerOrders
 from ..models.fleet import Fleet, Ship
+from . import economy
 from .game import GameState
 from .scanner import Scanner
 
@@ -220,6 +221,24 @@ class TurnProcessor:
                     fleet.x += dx * ratio
                     fleet.y += dy * ratio
 
+    def process_economy(self) -> None:
+        """Mining phase: extract minerals on every owned, populated planet."""
+        for planet in self.game.galaxy.planets:
+            if planet.owner_id is not None and planet.population > 0:
+                economy.process_mining(planet)
+
+    def process_growth(self) -> None:
+        """Population growth/death phase for every owned planet."""
+        for planet in self.game.galaxy.planets:
+            if planet.owner_id is None:
+                continue
+            player = self.game.get_player(planet.owner_id)
+            if player is None:
+                continue
+            event = economy.grow_population(planet, player.race, self.game.turn)
+            if event:
+                self.game.events.append(event)
+
     def update_scanning(self) -> None:
         """Update scanning/visibility for all players."""
         for player in self.game.players:
@@ -239,25 +258,35 @@ class TurnProcessor:
     ) -> List[TurnResult]:
         """Process a complete turn.
 
-        1. Process all player orders
-        2. Execute fleet movement
-        3. Update scanning
-        4. Advance turn counter
+        Canonical phase order:
+        1. Player orders (validated and applied per player, in player order)
+        2. Fleet movement
+        3. Economy: mining
+        4. Population growth/death
+        5. Scanning / fog-of-war update
+        6. Turn counter advance
         """
+        self.game.events = []
         results = []
 
-        # Process orders from each player
+        # 1. Process orders from each player
         for player_orders in all_orders:
             result = self.process_orders(player_orders)
             results.append(result)
 
-        # Execute movement phase
+        # 2. Movement
         self.process_movement()
 
-        # Update scanning
+        # 3. Economy (mining)
+        self.process_economy()
+
+        # 4. Population growth
+        self.process_growth()
+
+        # 5. Scanning
         self.update_scanning()
 
-        # Advance turn
+        # 6. Advance turn
         self.advance_turn()
 
         return results

@@ -1,0 +1,53 @@
+"""All game balance constants in one place.
+
+Every tunable number in the engine lives here so balancing never requires
+hunting through game logic.
+"""
+
+from __future__ import annotations
+
+# --- Habitability / population ---
+HAB_TOLERANCE = 50  # environment distance from ideal at which hab drops to 0
+MAX_PLANET_POPULATION = 1_000_000  # population cap at 100% habitability
+CROWDING_THRESHOLD = 0.25  # fraction of cap above which crowding slows growth
+HOSTILE_WORLD_DEATH_RATE = 0.05  # pop lost per turn on hab-0 worlds
+DEFAULT_GROWTH_RATE = 0.10  # max fractional growth per turn at hab 100
+
+# --- Homeworld setup ---
+HOMEWORLD_POPULATION = 250_000
+HOMEWORLD_MINES = 10
+HOMEWORLD_FACTORIES = 10
+HOMEWORLD_SURFACE_MINERALS = 100  # kT of each mineral stockpiled at start
+
+# --- Economy ---
+COLONISTS_PER_RESOURCE = 1000  # 1 resource per 1000 colonists
+COLONISTS_PER_FACTORY = 2500  # population needed to operate one factory
+COLONISTS_PER_MINE = 1000  # population needed to operate one mine
+MINERAL_DEPLETION_STEP = 100  # kT mined per point of concentration lost
+MIN_MINERAL_CONCENTRATION = 1
+
+# --- Production costs (resources, ironium, boranium, germanium) ---
+MINE_COST = (5, 0, 0, 0)
+FACTORY_COST = (10, 0, 0, 4)
+DEFENSE_COST = (15, 5, 0, 0)
+
+# --- Research ---
+# (the canonical RESEARCH_FIELDS tuple lives in stars.models.player)
+RESEARCH_BASE_COST = 50
+RESEARCH_COST_FACTOR = 1.75
+DEFAULT_RESEARCH_BUDGET_PCT = 15
+
+# --- Cargo ---
+COLONISTS_PER_KT = 100  # colonists per kT of cargo space
+
+# --- Scanning ---
+PLANET_SCANNER_RANGE = 50.0  # flat scan range in LY from any populated planet
+
+# --- Combat ---
+COMBAT_MAX_ROUNDS = 16
+COMBAT_DAMAGE_VARIANCE = 0.2  # damage pool multiplied by uniform(1-v, 1+v)
+BOMBARDMENT_KILL_FACTOR = 50  # colonists killed per point of attack
+DEFENSE_MITIGATION = 0.05  # bombardment divisor grows by this per defense
+
+# --- Victory ---
+VICTORY_PLANET_FRACTION = 0.60  # own this fraction of all planets to win

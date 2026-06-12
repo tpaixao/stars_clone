@@ -8,6 +8,7 @@ from typing import List, Set, Dict, Tuple
 from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, ShipDesign
 from ..models.player import Player
+from . import rules
 
 
 @dataclass
@@ -30,13 +31,11 @@ class Scanner:
     def get_planet_scanner_range(self, planet: Planet, player: Player) -> float:
         """Get scanner range from an owned planet.
 
-        Planets with population have built-in scanners.
+        Any populated planet has built-in scanners with a flat range.
         """
-        if planet.owner_id != player.id:
+        if planet.owner_id != player.id or planet.population <= 0:
             return 0.0
-        # Base scanner range scales with population
-        base_range = min(50.0, planet.population / 1000)
-        return player.get_scanner_range(base_range)
+        return player.get_scanner_range(rules.PLANET_SCANNER_RANGE)
 
     def get_fleet_scanner_range(self, fleet: Fleet, player: Player) -> float:
         """Get scanner range from a fleet."""
