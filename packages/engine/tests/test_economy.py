@@ -36,6 +36,25 @@ class TestResources:
         assert planet_resources(planet) == 14
 
 
+class TestMiningRates:
+    def test_rates_match_extraction(self):
+        from stars.engine.economy import mining_rates
+
+        planet = make_planet(population=10_000, mines=10, ironium=50, boranium=80, germanium=20)
+        rates = mining_rates(planet)
+        assert rates == {"ironium": 5, "boranium": 8, "germanium": 2}
+        process_mining(planet)
+        assert planet.surface_ironium == 5
+        assert planet.surface_boranium == 8
+        assert planet.surface_germanium == 2
+
+    def test_rates_zero_without_workers(self):
+        from stars.engine.economy import mining_rates
+
+        planet = make_planet(population=0, mines=10)
+        assert mining_rates(planet) == {"ironium": 0, "boranium": 0, "germanium": 0}
+
+
 class TestMining:
     def test_basic_extraction(self):
         planet = make_planet(population=10_000, mines=10, ironium=50)

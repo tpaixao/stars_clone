@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Tuple, TYPE_CHECKING
+from typing import Dict, Optional, Tuple, TYPE_CHECKING
 
 from ..models.events import GameEvent
 from ..models.fleet import Fleet, Ship
@@ -28,20 +28,26 @@ def planet_resources(planet: Planet) -> int:
     return pop_resources + operable_factories
 
 
+def mining_rates(planet: Planet) -> Dict[str, int]:
+    """kT of each mineral the planet will extract this turn.
+
+    Each operable mine extracts concentration/100 kT per turn.
+    """
+    operable_mines = min(planet.mines, planet.population // rules.COLONISTS_PER_MINE)
+    return {
+        mineral: max(0, int(operable_mines * getattr(planet, mineral) / 100))
+        for mineral in ("ironium", "boranium", "germanium")
+    }
+
+
 def process_mining(planet: Planet) -> None:
     """Extract minerals to the planet's surface stockpile and deplete deposits.
 
-    Each operable mine extracts concentration/100 kT of each mineral per turn.
     Every MINERAL_DEPLETION_STEP kT cumulatively mined reduces that mineral's
     concentration by 1, floored at MIN_MINERAL_CONCENTRATION.
     """
-    operable_mines = min(planet.mines, planet.population // rules.COLONISTS_PER_MINE)
-    if operable_mines <= 0:
-        return
-
-    for mineral in ("ironium", "boranium", "germanium"):
+    for mineral, mined in mining_rates(planet).items():
         concentration = getattr(planet, mineral)
-        mined = int(operable_mines * concentration / 100)
         if mined <= 0:
             continue
         setattr(planet, f"surface_{mineral}", getattr(planet, f"surface_{mineral}") + mined)

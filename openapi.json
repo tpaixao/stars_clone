@@ -1129,6 +1129,19 @@
       "type": "integer",
       "title": "Hab",
       "default": 0
+     },
+     "resources_per_turn": {
+      "type": "integer",
+      "title": "Resources Per Turn",
+      "default": 0
+     },
+     "mining_per_turn": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Mining Per Turn",
+      "default": {}
      }
     },
     "type": "object",

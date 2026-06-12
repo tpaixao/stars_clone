@@ -83,6 +83,18 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                 </td>
               </tr>
               <tr>
+                <td>Mining /turn</td>
+                <td>
+                  Fe +{planet.mining_per_turn?.ironium ?? 0} · Bo +
+                  {planet.mining_per_turn?.boranium ?? 0} · Ge +
+                  {planet.mining_per_turn?.germanium ?? 0}
+                </td>
+              </tr>
+              <tr>
+                <td>Resources /turn</td>
+                <td>{planet.resources_per_turn ?? 0}</td>
+              </tr>
+              <tr>
                 <td>Infrastructure</td>
                 <td>
                   {planet.mines} mines · {planet.factories} factories ·{" "}

@@ -434,6 +434,18 @@ export interface components {
              * @default 0
              */
             hab: number;
+            /**
+             * Resources Per Turn
+             * @default 0
+             */
+            resources_per_turn: number;
+            /**
+             * Mining Per Turn
+             * @default {}
+             */
+            mining_per_turn: {
+                [key: string]: number;
+            };
         };
         /** PlayerMeta */
         PlayerMeta: {

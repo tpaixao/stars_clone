@@ -46,6 +46,8 @@ class PlanetView(BaseModel):
     mined_germanium_total: int = 0
     production_queue: List[ProductionItemModel] = []
     hab: int = 0
+    resources_per_turn: int = 0
+    mining_per_turn: Dict[str, int] = {}
 
 
 class ShipView(BaseModel):

@@ -505,6 +505,7 @@ class Serializer:
         AI bots). Planet dicts are augmented with `hab`, the viewing player's
         habitability rating for that planet.
         """
+        from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
 
         player = game.get_player(player_id)
@@ -521,6 +522,8 @@ class Serializer:
         def planet_view(planet: Planet, redact_dynamic: bool = False) -> Dict[str, Any]:
             d = self.planet_to_dict(planet)
             d["hab"] = habitability(player.race, planet) if player else 0
+            d["resources_per_turn"] = planet_resources(planet)
+            d["mining_per_turn"] = mining_rates(planet)
             if redact_dynamic:
                 # Out-of-scanner-range planets show only static survey data
                 d["owner_id"] = None
@@ -532,6 +535,8 @@ class Serializer:
                 d["surface_boranium"] = 0
                 d["surface_germanium"] = 0
                 d["production_queue"] = []
+                d["resources_per_turn"] = 0
+                d["mining_per_turn"] = {"ironium": 0, "boranium": 0, "germanium": 0}
             return d
 
         result = {
