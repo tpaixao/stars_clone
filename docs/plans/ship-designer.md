@@ -176,6 +176,78 @@ Bot implication: when scanned enemy designs are shield-heavy, prefer
 torpedo-armed recipes; pair a Battle Computer with torpedo designs and a
 Jammer with beam designs (simple rule, revisit during balance).
 
+## Web client: the designer UI
+
+Entry point: a **"Ship Designer" button in the TurnBar** opens a full-screen
+overlay (the map stays the home screen; the designer is a mode, like Stars!'
+F4 dialog). Left rail = design list; main area = the design form.
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ Ship Designer                                          [✕ Close] │
+├────────────────┬─────────────────────────────────────────────────┤
+│ MY DESIGNS     │  Name [ Sabre MkII          ]                   │
+│ ────────────── │  Hull [ Frigate ▾ ]   requires weap 2 ✓         │
+│ ▸ Pathfinder   │                                                 │
+│   scout · 3 in │  ┌─ENGINE──────┐ ┌─WEAPON──────┐ ┌─WEAPON─────┐ │
+│   service      │  │ Long Hump 6 │ │ X-Ray Laser │ │ (empty)  ▾ │ │
+│ ▸ Santa Maria  │  └─────────────┘ └─────────────┘ └────────────┘ │
+│   colony · 1   │  ┌─DEFENSE─────┐ ┌─GENERAL─────────┐            │
+│ ▸ Vendetta     │  │ Tritanium   │ │ Mole-skin Shield│            │
+│   PENDING ⏳    │  └─────────────┘ └─────────────────┘            │
+│                │                                                 │
+│ [+ New design] │  beam 10 · torp 0 (acc —) · shields 10          │
+│                │  armor 55 · cargo 0 · fuel 120                  │
+│                │  scanner 25 · warp eff 0.85                     │
+│                │  cost 51 res · 23 Fe · 15 Bo · 7 Ge             │
+│                │                                                 │
+│                │  [Create design]      ⚠ engine slot is empty    │
+└────────────────┴─────────────────────────────────────────────────┘
+```
+
+**Slot grid.** Rendered directly from the selected hull's slot layout — one
+card per slot, labeled with its type. Each card is a dropdown listing
+`(empty)` plus every component that (a) fits the slot type (`general` =
+anything non-engine) and (b) the player's tech allows; gated components
+appear grayed with their requirement ("Jammer 20 — needs elec 5") so the
+designer doubles as a tech-tree teaser. Switching hulls rebuilds the grid;
+fills that are still slot-compatible carry over, the rest drop with a notice.
+
+**Stat preview comes from the engine, not a TS port.** New endpoint
+`POST /api/games/{id}/preview-design` (token-authed) takes
+`{name, hull_id, slot_fills}` and returns
+`{stats: compiled aggregates, cost, valid: bool, errors: [...]}` by calling
+`shipyard.compile_design`/`validate_design` against the player's current
+tech. The client debounces calls ~300 ms after any change and renders stats,
+cost, and validation errors verbatim; **Create** is disabled while invalid.
+This keeps the single-source-of-truth rule — the client never re-implements
+compile math (same principle as `hab`/`mining_per_turn`).
+
+**Design lifecycle in the UI.** Creating stages a `CreateDesignOrder` into
+the normal staged-orders document — designs come into existence when the
+turn processes, like every other action. The list therefore shows staged
+designs with a **PENDING badge** (buildable next turn); production panels
+can't queue them yet. This one-turn latency is the deliberate MVP tradeoff
+for keeping design creation inside the deterministic order stream; if it
+proves annoying, the D6 enhancement is letting `ProductionItem` reference a
+design by *name* so a create + build can ship in the same orders document.
+
+**Design list.** Each entry: name, hull, role icon, one-line compiled
+summary, and ships-in-service count (client-side count of `design_id` across
+`my_fleets`). **Delete** stages `DeleteDesignOrder`, disabled while any ship
+uses the design (and for the shared starter). A 16/16 counter warns near the
+design cap.
+
+**Everything else touches lightly:**
+- `PlanetPanel` production buttons switch from the global catalog to
+  `my_designs` (non-pending), with the compiled cost in the button tooltip.
+- `FleetPanel` ship rows show design name + hull; for enemy fleets, stats
+  render as "unknown" until battle-scanned (D3 rule) — an intel hook, not a
+  new screen.
+- `ResearchPanel` unlock lists extend from designs to hulls + components
+  automatically (same `tech_requirements` grouping already in place).
+- No drag-and-drop, no mobile layout in MVP — dropdown-per-slot on desktop.
+
 ## Implementation milestones
 
 **D1 — Engine: hulls, components, compile, orders** (the bulk)
@@ -224,15 +296,18 @@ Jammer with beam designs (simple rule, revisit during balance).
   unit test that tech 7/6 yields a Cruiser-hull design. Weapon-mix rule:
   torpedo recipes vs shield-heavy enemies, beam recipes otherwise.
 
-**D5 — Web: ship designer UI** (largest single chunk)
-- New `DesignerPanel`: hull picker (filtered by tech) → slot grid rendered
-  from the hull layout → per-slot component dropdown (filtered by slot type
-  + tech) → live compiled-stats and cost preview (client calls nothing: the
-  compile preview comes from a tiny TS port of the aggregate sums, *or* —
-  preferred — a `POST /api/games/{id}/preview-design` endpoint so the engine
-  stays the single source of truth; pick the endpoint).
-- Designs list panel (own designs, delete-if-unused); PlanetPanel production
-  buttons switch to `my_designs`.
+**D5 — Web: ship designer UI** (largest single chunk; full spec in the
+"Web client: the designer UI" section above)
+- Server side first: `POST /api/games/{id}/preview-design` endpoint
+  (compile + validate against the player's tech, return stats/cost/errors)
+  + schema + types regen.
+- Designer overlay: design list rail (in-service counts, PENDING badges,
+  cap counter, delete-if-unused), hull picker, slot grid with per-slot
+  filtered dropdowns, debounced engine-backed stat/cost preview, Create
+  disabled while invalid.
+- Light touches: PlanetPanel builds from `my_designs`, FleetPanel shows
+  hull + "unknown" enemy stats until battle-scanned, ResearchPanel unlock
+  lists extend to hulls/components.
 - Gates: `tsc --noEmit`, `npm run build`, manual smoke: design a Frigate
   variant, build it, fight with it. Designer shows beam/torpedo stats and
   shields/armor separately in the compiled preview.
