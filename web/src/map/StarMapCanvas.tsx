@@ -216,11 +216,25 @@ export function StarMapCanvas() {
       return;
     }
 
-    const hit = hitTest(t, sx, sy, allPlanets, allFleets, 10);
-    dispatch({
-      type: "select",
-      selection: hit ? { kind: hit.kind, id: hit.id } : null,
-    });
+    // All objects under the cursor, planets first. Clicking the same spot
+    // again cycles to the next object (e.g. planet -> fleet in orbit).
+    const within = (x: number, y: number) => {
+      const [px, py] = worldToScreen(t, x, y);
+      return Math.hypot(px - sx, py - sy) <= 10;
+    };
+    const candidates = [
+      ...allPlanets.filter((p) => within(p.x, p.y)).map((p) => ({ kind: "planet" as const, id: p.id })),
+      ...allFleets.filter((f) => within(f.x, f.y)).map((f) => ({ kind: "fleet" as const, id: f.id })),
+    ];
+    if (candidates.length === 0) {
+      dispatch({ type: "select", selection: null });
+      return;
+    }
+    const currentIndex = selection
+      ? candidates.findIndex((c) => c.kind === selection.kind && c.id === selection.id)
+      : -1;
+    const next = candidates[(currentIndex + 1) % candidates.length];
+    dispatch({ type: "select", selection: next });
   };
 
   return (

@@ -49,6 +49,11 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
   const buildableShips =
     view?.ship_designs.filter((d) => d.available) ?? [];
 
+  const fleetsInOrbit =
+    view?.my_fleets.filter(
+      (f) => Math.hypot(f.x - planet.x, f.y - planet.y) <= 0.1,
+    ) ?? [];
+
   return (
     <div className="panel">
       <h3>
@@ -88,6 +93,24 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
           )}
         </tbody>
       </table>
+
+      {fleetsInOrbit.length > 0 && (
+        <>
+          <h4>In orbit</h4>
+          <div className="button-row wrap">
+            {fleetsInOrbit.map((f) => (
+              <button
+                key={f.id}
+                onClick={() =>
+                  dispatch({ type: "select", selection: { kind: "fleet", id: f.id } })
+                }
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {mine && (
         <>
