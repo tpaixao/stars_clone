@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stars-engine"
+version = "0.2.0"
+description = "Headless turn-based 4X game engine (Stars! remake)"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+stars = "stars.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stars"]

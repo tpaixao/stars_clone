@@ -29,3 +29,18 @@ htmlcov/
 game.json
 player_*_orders.json
 player_*_turn_*.json
+
+# Linting
+.ruff_cache/
+
+# Web
+node_modules/
+web/dist/
+
+# Server data
+*.db
+*.db-wal
+*.db-shm
+
+# Local agent config
+.claude/
