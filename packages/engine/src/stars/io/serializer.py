@@ -518,9 +518,20 @@ class Serializer:
             f for f in scan_result.visible_fleets if f.owner_id != player_id
         ]
 
-        def planet_view(planet: Planet) -> Dict[str, Any]:
+        def planet_view(planet: Planet, redact_dynamic: bool = False) -> Dict[str, Any]:
             d = self.planet_to_dict(planet)
             d["hab"] = habitability(player.race, planet) if player else 0
+            if redact_dynamic:
+                # Out-of-scanner-range planets show only static survey data
+                d["owner_id"] = None
+                d["population"] = 0
+                d["mines"] = 0
+                d["factories"] = 0
+                d["defenses"] = 0
+                d["surface_ironium"] = 0
+                d["surface_boranium"] = 0
+                d["surface_germanium"] = 0
+                d["production_queue"] = []
             return d
 
         result = {
@@ -546,6 +557,15 @@ class Serializer:
             "my_fleets": [self.fleet_to_dict(f) for f in my_fleets],
             "scanned_planets": [planet_view(p) for p in scanned_planets],
             "scanned_fleets": [self.fleet_to_dict(f) for f in scanned_fleets],
+            # Previously explored planets currently out of scanner range
+            # (static survey data only)
+            "known_planets": [
+                planet_view(p, redact_dynamic=True)
+                for p in game.galaxy.planets
+                if player
+                and p.id in player.known_planets
+                and p.id not in {vp.id for vp in scan_result.visible_planets}
+            ],
             "events": [self.event_to_dict(e) for e in (events or [])],
         }
 

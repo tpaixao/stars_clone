@@ -266,6 +266,7 @@ class PlayerViewResponse(BaseModel):
     my_fleets: List[FleetView]
     scanned_planets: List[PlanetView]
     scanned_fleets: List[FleetView]
+    known_planets: List[PlanetView] = []
     events: List[EventView]
     order_results: Optional[List[OrderResultView]] = None
     staged_orders: Optional[Dict[str, Any]] = None
