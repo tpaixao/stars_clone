@@ -146,6 +146,24 @@ input[type="number"] { width: 90px; }
 .messages .events li.clickable:hover { color: var(--accent); }
 .messages .events.errors li { color: var(--warn); }
 
+/* --- tech tree --- */
+.tech-field { margin: 8px 0; }
+.tech-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+.tech-bar {
+  height: 6px;
+  background: #1a2030;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.tech-bar-fill { height: 100%; background: var(--accent); }
+.tech-unlocks { font-size: 12px; margin-top: 3px; padding-left: 2px; }
+
 .muted { color: var(--muted); font-size: 13px; }
 .error { color: var(--danger); font-size: 13px; }
 .loading {

@@ -497,6 +497,18 @@ export interface components {
             research_progress: {
                 [key: string]: number;
             };
+            /**
+             * Research Next Cost
+             * @default {}
+             */
+            research_next_cost: {
+                [key: string]: number;
+            };
+            /**
+             * Research Per Turn
+             * @default 0
+             */
+            research_per_turn: number;
             /** Ship Designs */
             ship_designs: components["schemas"]["DesignView"][];
             /** My Planets */

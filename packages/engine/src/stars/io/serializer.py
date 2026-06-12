@@ -507,6 +507,7 @@ class Serializer:
         """
         from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
+        from ..engine.research import cost_for_level
 
         player = game.get_player(player_id)
 
@@ -551,6 +552,27 @@ class Serializer:
             "research_field": player.research_field if player else "",
             "research_budget_pct": player.research_budget_pct if player else 0,
             "research_progress": dict(player.research_progress) if player else {},
+            # Cost of the NEXT level in each field, so clients never have to
+            # duplicate the engine's cost formula
+            "research_next_cost": (
+                {
+                    field: cost_for_level(level)
+                    for field, level in player.tech_levels.items()
+                }
+                if player
+                else {}
+            ),
+            # Resources this player will divert to research next turn at the
+            # current budget (same skim the economy phase applies)
+            "research_per_turn": (
+                sum(
+                    planet_resources(p) * player.research_budget_pct // 100
+                    for p in game.galaxy.planets
+                    if p.owner_id == player_id and p.population > 0
+                )
+                if player
+                else 0
+            ),
             "ship_designs": [
                 {
                     **self.design_to_dict(design),

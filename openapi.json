@@ -1276,6 +1276,19 @@
       "type": "object",
       "title": "Research Progress"
      },
+     "research_next_cost": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Research Next Cost",
+      "default": {}
+     },
+     "research_per_turn": {
+      "type": "integer",
+      "title": "Research Per Turn",
+      "default": 0
+     },
      "ship_designs": {
       "items": {
        "$ref": "#/components/schemas/DesignView"

@@ -263,6 +263,8 @@ class PlayerViewResponse(BaseModel):
     research_field: str
     research_budget_pct: int
     research_progress: Dict[str, int]
+    research_next_cost: Dict[str, int] = {}
+    research_per_turn: int = 0
     ship_designs: List[DesignView]
     my_planets: List[PlanetView]
     my_fleets: List[FleetView]

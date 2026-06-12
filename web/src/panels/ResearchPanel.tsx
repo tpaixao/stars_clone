@@ -1,9 +1,31 @@
-// Research field + budget; edits stage a research order.
+// Tech tree: per-field level, progress toward the next level, ETA, and
+// upcoming unlocks (derived from design tech requirements). Field/budget
+// edits stage a research order.
 
-import type { PlayerView } from "../api/client";
+import type { DesignView, PlayerView } from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
 const FIELDS = ["weapons", "propulsion", "construction", "electronics"] as const;
+type Field = (typeof FIELDS)[number];
+
+/** field -> sorted [level, designs unlocked at that level] for future levels */
+function upcomingUnlocks(view: PlayerView): Map<Field, [number, DesignView[]][]> {
+  const result = new Map<Field, [number, DesignView[]][]>();
+  for (const field of FIELDS) {
+    const current = view.tech_levels[field] ?? 0;
+    const byLevel = new Map<number, DesignView[]>();
+    for (const design of view.ship_designs) {
+      const required = design.tech_requirements[field];
+      if (required == null || required <= current) continue;
+      byLevel.set(required, [...(byLevel.get(required) ?? []), design]);
+    }
+    result.set(
+      field,
+      [...byLevel.entries()].sort((a, b) => a[0] - b[0]),
+    );
+  }
+  return result;
+}
 
 export function ResearchPanel({ view }: { view: PlayerView }) {
   const { stagedOrders } = useGameState();
@@ -14,22 +36,56 @@ export function ResearchPanel({ view }: { view: PlayerView }) {
   const budget =
     staged?.type === "research" ? (staged.budget_pct ?? 15) : view.research_budget_pct;
 
+  const perTurn = view.research_per_turn ?? 0;
+  const unlocks = upcomingUnlocks(view);
+
   return (
     <div className="panel">
       <h3>Research</h3>
-      <table className="stats">
-        <tbody>
-          {FIELDS.map((f) => (
-            <tr key={f}>
-              <td>{f}</td>
-              <td>
-                level {view.tech_levels[f] ?? 0}
+      <p className="muted">
+        Output: {perTurn} resources/turn at {budget}% budget
+      </p>
+
+      {FIELDS.map((f) => {
+        const level = view.tech_levels[f] ?? 0;
+        const progress = view.research_progress[f] ?? 0;
+        const nextCost = view.research_next_cost?.[f] ?? 0;
+        const remaining = Math.max(0, nextCost - progress);
+        const eta =
+          f === field && perTurn > 0 ? Math.ceil(remaining / perTurn) : null;
+        const fieldUnlocks = unlocks.get(f) ?? [];
+
+        return (
+          <div key={f} className="tech-field">
+            <div className="tech-header">
+              <span>
+                {f} <strong>{level}</strong>
                 {f === field && <span className="tag">researching</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+              <span className="muted">
+                {progress}/{nextCost}
+                {eta != null && ` · ~${eta} turn${eta === 1 ? "" : "s"}`}
+              </span>
+            </div>
+            <div className="tech-bar">
+              <div
+                className="tech-bar-fill"
+                style={{ width: `${nextCost > 0 ? Math.min(100, (100 * progress) / nextCost) : 0}%` }}
+              />
+            </div>
+            {fieldUnlocks.length > 0 && (
+              <div className="tech-unlocks muted">
+                {fieldUnlocks.map(([lvl, designs]) => (
+                  <div key={lvl}>
+                    lvl {lvl}: {designs.map((d) => d.name).join(", ")}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+
       <div className="button-row">
         <label>
           Field{" "}
