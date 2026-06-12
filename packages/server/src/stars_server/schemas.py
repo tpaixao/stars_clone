@@ -1,0 +1,276 @@
+"""Pydantic models for the HTTP API.
+
+These mirror the engine Serializer's dict shapes exactly — a contract test
+asserts serializer output validates against them, so drift fails CI. The
+engine itself stays pure dataclasses; Pydantic lives only at this boundary.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+
+from pydantic import BaseModel, Field
+
+# --- shared view fragments ---
+
+
+class ProductionItemModel(BaseModel):
+    item_type: Literal["mine", "factory", "defense", "ship"]
+    quantity: int = 1
+    design_id: Optional[int] = None
+    progress: int = 0
+    minerals_paid: bool = False
+
+
+class PlanetView(BaseModel):
+    id: int
+    name: str
+    x: float
+    y: float
+    gravity: int
+    temperature: int
+    radiation: int
+    ironium: int
+    boranium: int
+    germanium: int
+    owner_id: Optional[int] = None
+    population: int = 0
+    mines: int = 0
+    factories: int = 0
+    defenses: int = 0
+    surface_ironium: int = 0
+    surface_boranium: int = 0
+    surface_germanium: int = 0
+    mined_ironium_total: int = 0
+    mined_boranium_total: int = 0
+    mined_germanium_total: int = 0
+    production_queue: List[ProductionItemModel] = []
+    hab: int = 0
+
+
+class ShipView(BaseModel):
+    id: int
+    design_id: int
+    fuel: int
+    cargo_ironium: int = 0
+    cargo_boranium: int = 0
+    cargo_germanium: int = 0
+    cargo_colonists: int = 0
+    damage: int = 0
+
+
+class FleetView(BaseModel):
+    id: int
+    name: str
+    owner_id: int
+    x: float
+    y: float
+    ships: List[ShipView]
+    destination_x: Optional[float] = None
+    destination_y: Optional[float] = None
+    warp_speed: int = 0
+
+
+class RaceView(BaseModel):
+    name: str
+    scanner_bonus: float = 0.0
+    ideal_gravity: int = 50
+    ideal_temperature: int = 50
+    ideal_radiation: int = 50
+    growth_rate: float = 0.10
+
+
+class DesignView(BaseModel):
+    id: int
+    name: str
+    fuel_capacity: int
+    scanner_range: float
+    warp_efficiency: float
+    attack: int
+    hit_points: int
+    cargo_capacity: int
+    is_colonizer: bool
+    cost_resources: int
+    cost_ironium: int
+    cost_boranium: int
+    cost_germanium: int
+    tech_requirements: Dict[str, int]
+    available: bool
+
+
+class EventView(BaseModel):
+    turn: int
+    kind: str
+    text: str
+    player_id: Optional[int] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+
+
+class GalaxyDims(BaseModel):
+    width: float
+    height: float
+
+
+class OrderResultView(BaseModel):
+    success: bool
+    message: str
+    order: Dict[str, Any]
+
+
+# --- orders (requests) ---
+
+
+class MoveOrderIn(BaseModel):
+    type: Literal["move"]
+    fleet_id: int
+    destination_x: float
+    destination_y: float
+    warp_speed: int = 6
+
+
+class SplitOrderIn(BaseModel):
+    type: Literal["split"]
+    fleet_id: int
+    ship_ids: List[int]
+    new_fleet_name: str = ""
+
+
+class MergeOrderIn(BaseModel):
+    type: Literal["merge"]
+    fleet_ids: List[int]
+    target_fleet_id: int
+
+
+class ColonizeOrderIn(BaseModel):
+    type: Literal["colonize"]
+    fleet_id: int
+    planet_id: int
+
+
+class TransferOrderIn(BaseModel):
+    type: Literal["transfer"]
+    fleet_id: int
+    planet_id: int
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+    colonists: int = 0
+
+
+class ProductionOrderIn(BaseModel):
+    type: Literal["production"]
+    planet_id: int
+    items: List[ProductionItemModel]
+
+
+class ResearchOrderIn(BaseModel):
+    type: Literal["research"]
+    field: Literal["weapons", "propulsion", "construction", "electronics"]
+    budget_pct: int = Field(default=15, ge=0, le=100)
+
+
+OrderIn = Annotated[
+    Union[
+        MoveOrderIn,
+        SplitOrderIn,
+        MergeOrderIn,
+        ColonizeOrderIn,
+        TransferOrderIn,
+        ProductionOrderIn,
+        ResearchOrderIn,
+    ],
+    Field(discriminator="type"),
+]
+
+
+class OrdersDocument(BaseModel):
+    """A player's complete orders for one turn (replace-whole-document)."""
+
+    turn: int
+    orders: List[OrderIn] = []
+
+
+# --- top-level requests / responses ---
+
+
+class PlayerSlotIn(BaseModel):
+    name: str
+    is_ai: bool = False
+
+
+class CreateGameRequest(BaseModel):
+    name: str
+    galaxy_size: Literal["small", "medium", "large"] = "medium"
+    seed: Optional[int] = None
+    players: List[PlayerSlotIn]
+
+
+class CreateGameResponse(BaseModel):
+    game_id: str
+    player_id: int
+    token: str
+    status: str
+
+
+class JoinGameRequest(BaseModel):
+    name: Optional[str] = None
+
+
+class JoinGameResponse(BaseModel):
+    player_id: int
+    token: str
+    name: str
+
+
+class GameListEntry(BaseModel):
+    game_id: str
+    name: str
+    status: str
+    current_turn: int
+    num_players: int
+    open_slots: int
+
+
+class PlayerMeta(BaseModel):
+    player_id: int
+    name: str
+    is_ai: bool
+    submitted: bool
+
+
+class GameMeta(BaseModel):
+    game_id: str
+    name: str
+    status: str
+    current_turn: int
+    players: List[PlayerMeta]
+
+
+class PlayerViewResponse(BaseModel):
+    """A player's fog-filtered view — THE client contract."""
+
+    player_id: int
+    turn: int
+    game_status: str
+    winner_id: Optional[int] = None
+    galaxy: GalaxyDims
+    race: Optional[RaceView] = None
+    home_world_id: Optional[int] = None
+    tech_levels: Dict[str, int]
+    research_field: str
+    research_budget_pct: int
+    research_progress: Dict[str, int]
+    ship_designs: List[DesignView]
+    my_planets: List[PlanetView]
+    my_fleets: List[FleetView]
+    scanned_planets: List[PlanetView]
+    scanned_fleets: List[FleetView]
+    events: List[EventView]
+    order_results: Optional[List[OrderResultView]] = None
+    staged_orders: Optional[Dict[str, Any]] = None
+
+
+class SubmitOrdersResponse(BaseModel):
+    accepted: bool
+    turn_processed: bool

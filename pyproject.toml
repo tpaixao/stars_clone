@@ -5,14 +5,18 @@ members = ["packages/*"]
 dev = [
     "pytest>=8.0",
     "ruff>=0.8",
+    "httpx>=0.27",
     "stars-engine",
+    "stars-server",
 ]
 
 [tool.uv.sources]
 stars-engine = { workspace = true }
+stars-server = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["packages/engine/tests"]
+testpaths = ["packages/engine/tests", "packages/server/tests", "packages/bot/tests"]
+addopts = "--import-mode=importlib"
 
 [tool.ruff]
 line-length = 100

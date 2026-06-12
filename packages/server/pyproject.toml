@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stars-server"
+version = "0.1.0"
+description = "FastAPI multiplayer server for the Stars! remake engine"
+requires-python = ">=3.12"
+dependencies = [
+    "stars-engine",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+]
+
+[tool.uv.sources]
+stars-engine = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stars_server"]
