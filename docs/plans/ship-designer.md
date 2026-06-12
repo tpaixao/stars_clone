@@ -39,6 +39,12 @@ costs, is_colonizer). User designs therefore **compile down to the existing
    `int(distance * warp² / 10 * efficiency)` using the **worst** efficiency
    among the fleet's ships. This is a deliberate movement-behavior change;
    existing fuel tests get updated alongside.
+7. **Beams vs torpedoes are mechanically different** (restores the original
+   game's central weapons tradeoff — see the Combat section): weapons have a
+   `kind` (beam/torpedo), torpedoes fire during a standoff window before
+   beams engage and pierce shields but suffer an accuracy penalty, and
+   defense splits into shield/armor layers (shields regenerate between
+   battles, armor damage persists).
 
 ## Slot types and rules
 
@@ -74,36 +80,41 @@ Engines (propulsion-gated; efficiency multiplies fuel cost, lower = better):
 | Daddy Long Legs     | prop 3  | eff 0.70, +40 fuel      | 16/8/0/6          |
 | Trans-Galactic Drive| prop 6  | eff 0.50, +80 fuel      | 32/14/0/12        |
 
-Weapons (weapons-gated; attack adds up):
+Weapons (weapons-gated). `kind` drives combat behavior; beams are cheaper
+per point of damage, torpedoes pay for range and shield-piercing:
 
-| Component      | Tech   | Attack | Cost        |
-|----------------|--------|--------|-------------|
-| Laser          | weap 0 | 5      | 5/0/4/0     |
-| X-Ray Laser    | weap 2 | 10     | 9/0/7/0     |
-| Beta Torpedo   | weap 4 | 18     | 15/2/11/0   |
-| Delta Torpedo  | weap 6 | 30     | 24/3/16/0   |
-| Heavy Blaster  | weap 8 | 50     | 40/5/25/0   |
+| Component      | Tech   | Kind    | Attack | Accuracy | Cost        |
+|----------------|--------|---------|--------|----------|-------------|
+| Laser          | weap 0 | beam    | 5      | —        | 5/0/4/0     |
+| X-Ray Laser    | weap 2 | beam    | 10     | —        | 9/0/7/0     |
+| Beta Torpedo   | weap 4 | torpedo | 18     | 0.65     | 18/2/13/0   |
+| Delta Torpedo  | weap 6 | torpedo | 30     | 0.75     | 30/3/20/0   |
+| Heavy Blaster  | weap 8 | beam    | 50     | —        | 40/5/25/0   |
 
-Defense — armor is construction-gated, shields electronics-gated; both add
-hit_points in MVP (shields-as-hp is a documented simplification):
+Defense — two distinct layers. Armor (construction-gated) is permanent hit
+points; shields (electronics-gated) absorb damage first and **fully
+regenerate between battles**:
 
-| Component          | Tech     | +hp | Cost       |
-|--------------------|----------|-----|------------|
-| Tritanium Armor    | constr 0 | 15  | 5/5/0/0    |
-| Carbonic Armor     | constr 3 | 35  | 10/9/0/0   |
-| Neutronium Armor   | constr 6 | 70  | 20/15/0/0  |
-| Mole-skin Shield   | elec 1   | 10  | 4/0/0/3    |
-| Wolverine Shield   | elec 4   | 30  | 9/0/0/7    |
-| Bear Neutrino Shield | elec 7 | 60  | 18/0/0/13  |
+| Component          | Tech     | Layer  | +hp | Cost       |
+|--------------------|----------|--------|-----|------------|
+| Tritanium Armor    | constr 0 | armor  | 15  | 5/5/0/0    |
+| Carbonic Armor     | constr 3 | armor  | 35  | 10/9/0/0   |
+| Neutronium Armor   | constr 6 | armor  | 70  | 20/15/0/0  |
+| Mole-skin Shield   | elec 1   | shield | 10  | 4/0/0/3    |
+| Wolverine Shield   | elec 4   | shield | 30  | 9/0/0/7    |
+| Bear Neutrino Shield | elec 7 | shield | 60  | 18/0/0/13  |
 
-Electronics (scanner range: best fitted wins):
+Electronics (scanner range: best fitted wins; computer/jammer feed the
+torpedo accuracy duel — see Combat):
 
-| Component   | Tech   | Range | Cost      |
-|-------------|--------|-------|-----------|
-| Bat Scanner | elec 0 | 30    | 3/0/0/2   |
-| Rhino       | elec 2 | 60    | 6/0/0/5   |
-| Mole        | elec 4 | 90    | 12/0/0/9  |
-| Eagle Eye   | elec 6 | 130   | 24/0/0/16 |
+| Component       | Tech   | Effect                            | Cost      |
+|-----------------|--------|-----------------------------------|-----------|
+| Bat Scanner     | elec 0 | scanner 30                        | 3/0/0/2   |
+| Rhino           | elec 2 | scanner 60                        | 6/0/0/5   |
+| Battle Computer | elec 3 | +0.15 own-side torpedo accuracy   | 8/0/0/6   |
+| Mole            | elec 4 | scanner 90                        | 12/0/0/9  |
+| Jammer 20       | elec 5 | −0.15 enemy torpedo accuracy      | 10/0/0/8  |
+| Eagle Eye       | elec 6 | scanner 130                       | 24/0/0/16 |
 
 Mechanical:
 
@@ -114,22 +125,64 @@ Mechanical:
 | Fuel Tank            | prop 0   | +60 fuel                      | 4/3/0/0   |
 | Colonization Module  | constr 1 | is_colonizer, +50 kT cargo    | 15/5/2/8  |
 
-Compiled aggregates: `attack = Σ weapons`; `hit_points = hull + Σ defense`;
+Compiled aggregates: `beam_attack = Σ beams`; `torpedo_attack = Σ torpedoes`;
+`torpedo_accuracy = best torpedo's base` (modified at battle time by
+computers/jammers); `armor = hull base hp + Σ armor`; `shields = Σ shields`;
 `cargo = Σ mech cargo`; `fuel = hull + Σ engine/tank bonuses`;
 `scanner = max(25, best scanner)`; `warp_efficiency = best engine on the
 ship`; `cost = hull + Σ components`; `is_colonizer = has Colonization Module`.
+(The legacy `attack`/`hit_points` fields are kept as derived sums for
+backward compatibility in views until D6 retires them.)
 
 Starter design: every player begins with one shared compiled Scout
 ("Pathfinder": Scout hull + Settler's Delight + Bat Scanner + Fuel Tank).
 Everything else is player-created. Balance numbers live in the catalogs
 (`engine/shipyard.py`), referenced from `rules.py` style — one place.
 
+## Combat: beams vs torpedoes
+
+Restores the original game's central weapons tradeoff inside the existing
+16-round pool-combat loop — no battle board needed. Beams = cheap, reliable,
+devastating once engaged; torpedoes = expensive and unreliable, but they hit
+first and bleed armor through shields.
+
+Per-ship battle state: `shields_remaining` (starts at compiled `shields`,
+reset at the start of every battle) and the existing persistent
+`ship.damage`, which now counts **armor** damage only. A ship dies when
+armor damage ≥ compiled armor.
+
+Round structure (replaces the single damage pool):
+
+1. **Standoff window — rounds 1–2:** only torpedo weapons fire (they
+   outrange beams while the fleets close). Beams join from round 3.
+2. Each side computes **two volleys** per round, both scaled by the existing
+   `rng.uniform(0.8, 1.2)` variance:
+   - **Beam volley** = Σ beam_attack. Applied weakest-ship-first, depleting
+     a ship's `shields_remaining` before touching armor.
+   - **Torpedo volley** = Σ torpedo_attack × accuracy. Accuracy = side's
+     best torpedo base + best own-side Battle Computer bonus − best
+     defending-side Jammer penalty, clamped to [0.20, 0.95]. Applied as an
+     expected-value multiplier (no per-shot rolls — keeps tests simple;
+     documented simplification). Damage splits **half vs shields, half
+     directly vs armor** (shield-piercing).
+3. Targeting, simultaneity, the 16-round cap, and the unarmed-survivors rule
+   are unchanged.
+
+Bombardment uses `beam_attack + torpedo_attack` (no accuracy/shield logic
+planet-side). Constants (standoff rounds, pierce fraction, accuracy clamp,
+computer/jammer values) live with the rest in `rules.py`/the catalogs.
+
+Bot implication: when scanned enemy designs are shield-heavy, prefer
+torpedo-armed recipes; pair a Battle Computer with torpedo designs and a
+Jammer with beam designs (simple rule, revisit during balance).
+
 ## Implementation milestones
 
 **D1 — Engine: hulls, components, compile, orders** (the bulk)
-- New `models/design.py`: `Hull`, `Component`, slot-type constants;
-  `ShipDesign` gains `owner_id`, `hull_id`, `slot_fills` (kept alongside the
-  compiled aggregate fields).
+- New `models/design.py`: `Hull`, `Component` (incl. weapon `kind` +
+  `accuracy`, defense `layer`), slot-type constants; `ShipDesign` gains
+  `owner_id`, `hull_id`, `slot_fills` and the split aggregates
+  (beam/torpedo attack, shields/armor) alongside the legacy fields.
 - New `engine/shipyard.py`: HULLS + COMPONENTS catalogs, `compile_design()`,
   `validate_design()` (slot rules, tech, cap, engine required, colony module
   rule).
@@ -144,23 +197,34 @@ Everything else is player-created. Balance numbers live in the catalogs
   validate/execute, cap, delete-in-use rejection, roundtrip, determinism
   still green.
 
-**D2 — Fog of war: battle-scan**
+**D2 — Combat: beams vs torpedoes**
+- `combat.py`: per-battle `shields_remaining`, standoff window (rounds 1–2
+  torpedo-only), dual volleys with shield-first (beam) and half-pierce
+  (torpedo) application, side-level accuracy duel (computer vs jammer),
+  `ship.damage` redefined as armor-only damage.
+- Bombardment switches to `beam_attack + torpedo_attack`.
+- Tests: torpedo fleet beats equal-cost beam fleet at standoff parity but
+  loses the long brawl; shields regenerate between battles; jammer/computer
+  shift outcomes; determinism intact; constants in `rules.py`.
+
+**D3 — Fog of war: battle-scan**
 - `Player.known_enemy_designs: Set[int]` (serialized); combat registers all
   participating design ids with all participants.
 - View: own designs full; enemy designs in `ship_designs` show name +
   hull only (stats zeroed) until known, full aggregates after.
 - Server `schemas.py` mirror + contract test + `npm run gen:api`.
 
-**D3 — Bot: template designer**
+**D4 — Bot: template designer**
 - `stars_bot` gains role recipes (scout / colonizer / freighter / warship):
   pick best available hull for the role, fill slots greedily (best engine,
   best weapon in weapon slots, armor in defense, scanner in electronics).
   Each turn: if a strictly better warship/colonizer compile exists and the
   design cap allows, stage `CreateDesignOrder`, then build the newest design.
 - Gate: 2-bot self-play still reaches a finished game ≤150 turns; add a bot
-  unit test that tech 7/6 yields a Cruiser-hull design.
+  unit test that tech 7/6 yields a Cruiser-hull design. Weapon-mix rule:
+  torpedo recipes vs shield-heavy enemies, beam recipes otherwise.
 
-**D4 — Web: ship designer UI** (largest single chunk)
+**D5 — Web: ship designer UI** (largest single chunk)
 - New `DesignerPanel`: hull picker (filtered by tech) → slot grid rendered
   from the hull layout → per-slot component dropdown (filtered by slot type
   + tech) → live compiled-stats and cost preview (client calls nothing: the
@@ -170,21 +234,29 @@ Everything else is player-created. Balance numbers live in the catalogs
 - Designs list panel (own designs, delete-if-unused); PlanetPanel production
   buttons switch to `my_designs`.
 - Gates: `tsc --noEmit`, `npm run build`, manual smoke: design a Frigate
-  variant, build it, fight with it.
+  variant, build it, fight with it. Designer shows beam/torpedo stats and
+  shields/armor separately in the compiled preview.
 
-**D5 — Balance + docs**
-- Self-play across ≥5 seeds; tune component numbers (they're guesses).
-- Update README + CLAUDE.md (remove "static catalog" from simplifications;
-  document slot rules and the battle-scan rule).
+**D6 — Balance + docs**
+- Self-play across ≥5 seeds; tune component numbers (they're guesses) —
+  especially the beam-vs-torpedo cost ratio: neither pure strategy should
+  win >70% of mirror-tech matches.
+- Retire the legacy `attack`/`hit_points` derived fields from views.
+- Update README + CLAUDE.md (remove "static catalog" and "shields-as-hp"
+  from simplifications; document slot rules, battle-scan, and the
+  beam/torpedo model).
 
 ## Risks / open edges
 
 - **View consumers move in lockstep** — mitigated by keeping `ship_designs`
-  additive (D2 changes only what's *inside* enemy entries).
+  additive (D3 changes only what's *inside* enemy entries).
 - **Old saves / mid-plan tests**: design dicts without `hull_id` deserialize
-  as legacy aggregates (serializer defaults), so D1 can land without D2–D4.
-- **Fuel-cost change** shifts early-game pacing; watch scout ranges in D5.
+  as legacy aggregates (serializer defaults), so D1 can land without D2–D5.
+- **Fuel-cost change** shifts early-game pacing; watch scout ranges in D6.
 - **Bot design churn**: cap recipe re-evaluation (e.g. only when a tech level
   changed) so it doesn't burn its 16-design budget on marginal upgrades.
-- Shields-as-hp and no per-component damage (Stars! tracked armor vs shields
-  separately) are accepted MVP-level simplifications — note them in README.
+- **Torpedo accuracy as expected value** (no per-shot rolls) flattens
+  variance; if battles feel deterministic, switch to per-volley binomial
+  sampling from `game.rng` later — contained inside `combat.py`.
+- No per-component battle damage (a ship's weapons work at full strength
+  until it dies) — accepted simplification, as in the MVP.
