@@ -1,23 +1,32 @@
 // Tech tree: per-field level, progress toward the next level, ETA, and
-// upcoming unlocks (derived from design tech requirements). Field/budget
-// edits stage a research order.
+// upcoming unlocks (derived from hull + component tech requirements).
+// Field/budget edits stage a research order.
 
-import type { DesignView, PlayerView } from "../api/client";
+import type { PlayerView } from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
 const FIELDS = ["weapons", "propulsion", "construction", "electronics"] as const;
 type Field = (typeof FIELDS)[number];
 
-/** field -> sorted [level, designs unlocked at that level] for future levels */
-function upcomingUnlocks(view: PlayerView): Map<Field, [number, DesignView[]][]> {
-  const result = new Map<Field, [number, DesignView[]][]>();
+interface Unlockable {
+  name: string;
+  tech_requirements: Record<string, number>;
+}
+
+/** field -> sorted [level, unlocks at that level] for future levels */
+function upcomingUnlocks(view: PlayerView): Map<Field, [number, Unlockable[]][]> {
+  const items: Unlockable[] = [
+    ...(view.hulls ?? []).map((h) => ({ ...h, name: `${h.name} hull` })),
+    ...(view.components ?? []),
+  ];
+  const result = new Map<Field, [number, Unlockable[]][]>();
   for (const field of FIELDS) {
     const current = view.tech_levels[field] ?? 0;
-    const byLevel = new Map<number, DesignView[]>();
-    for (const design of view.ship_designs) {
-      const required = design.tech_requirements[field];
+    const byLevel = new Map<number, Unlockable[]>();
+    for (const item of items) {
+      const required = item.tech_requirements[field];
       if (required == null || required <= current) continue;
-      byLevel.set(required, [...(byLevel.get(required) ?? []), design]);
+      byLevel.set(required, [...(byLevel.get(required) ?? []), item]);
     }
     result.set(
       field,

@@ -294,3 +294,103 @@ class TestAIOpponent:
         assert resp.json()["turn_processed"] is True
         meta = client.get(f"/api/games/{created['game_id']}").json()
         assert meta["current_turn"] == 2
+
+
+class TestShipDesigner:
+    def test_preview_design_valid(self, client):
+        game_id, alice, _ = create_two_human_game(client)
+        resp = client.post(
+            f"/api/games/{game_id}/preview-design",
+            json={"name": "Wasp", "hull_id": 1, "slot_fills": [1, 16, 24]},
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["valid"] is True
+        assert body["errors"] == []
+        # Compiled stats come straight from the engine
+        assert body["stats"]["scanner_range"] == 30.0
+        assert body["stats"]["fuel_capacity"] == 50 + 60
+        assert body["stats"]["cost_resources"] == 8 + 4 + 3 + 4
+
+    def test_preview_design_reports_errors(self, client):
+        game_id, alice, _ = create_two_human_game(client)
+        # Cruiser hull needs weapons 7 + construction 6; engine slots empty
+        resp = client.post(
+            f"/api/games/{game_id}/preview-design",
+            json={
+                "name": "",
+                "hull_id": 6,
+                "slot_fills": [None] * 11,
+            },
+            headers=bearer(alice["token"]),
+        )
+        body = resp.json()
+        assert body["valid"] is False
+        assert any("Engine slot" in e for e in body["errors"])
+        assert any("Cruiser hull" in e for e in body["errors"])
+        # Still compiles for the live stat preview
+        assert body["stats"] is not None
+
+    def test_preview_requires_auth(self, client):
+        game_id, _, _ = create_two_human_game(client)
+        resp = client.post(
+            f"/api/games/{game_id}/preview-design",
+            json={"name": "X", "hull_id": 1, "slot_fills": [1, None, None]},
+        )
+        assert resp.status_code == 422
+
+    def test_create_design_via_orders(self, client):
+        game_id, alice, bob = create_two_human_game(client)
+        resp = client.put(
+            f"/api/games/{game_id}/orders",
+            json={
+                "turn": 1,
+                "orders": [
+                    {
+                        "type": "create_design",
+                        "name": "Wasp",
+                        "hull_id": 1,
+                        "slot_fills": [1, 16, 24],
+                    }
+                ],
+            },
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 200, resp.text
+        # Bob submits too -> turn processes
+        client.put(
+            f"/api/games/{game_id}/orders",
+            json={"turn": 1, "orders": []},
+            headers=bearer(bob["token"]),
+        )
+        view = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        created = next(d for d in view["ship_designs"] if d["name"] == "Wasp")
+        assert created["owner_id"] == view["player_id"]
+        assert created["available"] is True
+        # Bob cannot see Alice's unscanned design
+        bob_view = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(bob["token"])
+        ).json()
+        assert all(d["name"] != "Wasp" for d in bob_view["ship_designs"])
+
+    def test_invalid_design_rejected_at_put(self, client):
+        game_id, alice, _ = create_two_human_game(client)
+        resp = client.put(
+            f"/api/games/{game_id}/orders",
+            json={
+                "turn": 1,
+                "orders": [
+                    {
+                        "type": "create_design",
+                        "name": "Bad",
+                        "hull_id": 6,  # tech not met
+                        "slot_fills": [None] * 11,
+                    }
+                ],
+            },
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 422

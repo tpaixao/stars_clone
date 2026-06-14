@@ -7,9 +7,11 @@ import { useGameDispatch, useGameState } from "../state/gameStore";
 export function TurnBar({
   session,
   onLeave,
+  onOpenDesigner,
 }: {
   session: Session;
   onLeave: () => void;
+  onOpenDesigner: () => void;
 }) {
   const { view, meta, stagedOrders, submitted, error } = useGameState();
   const dispatch = useGameDispatch();
@@ -63,6 +65,7 @@ export function TurnBar({
       )}
       {error && <span className="error">{error}</span>}
       <span className="spacer" />
+      <button onClick={onOpenDesigner}>Ship Designer</button>
       <button onClick={onLeave}>Leave game</button>
     </header>
   );

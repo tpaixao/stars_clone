@@ -43,9 +43,17 @@ COLONISTS_PER_KT = 100  # colonists per kT of cargo space
 # --- Scanning ---
 PLANET_SCANNER_RANGE = 50.0  # flat scan range in LY from any populated planet
 
+# --- Ship designs ---
+DESIGN_CAP = 16  # maximum designs a player may have at once
+# (hull/component stats live in engine/shipyard.py — the designer's catalogs)
+
 # --- Combat ---
 COMBAT_MAX_ROUNDS = 16
 COMBAT_DAMAGE_VARIANCE = 0.2  # damage pool multiplied by uniform(1-v, 1+v)
+COMBAT_STANDOFF_ROUNDS = 2  # rounds in which only torpedoes fire (they outrange beams)
+TORPEDO_PIERCE_FRACTION = 0.5  # fraction of torpedo damage applied straight to armor
+TORPEDO_ACCURACY_MIN = 0.20  # accuracy clamp after the computer/jammer duel
+TORPEDO_ACCURACY_MAX = 0.95
 BOMBARDMENT_KILL_FACTOR = 50  # colonists killed per point of attack
 DEFENSE_MITIGATION = 0.05  # bombardment divisor grows by this per defense
 

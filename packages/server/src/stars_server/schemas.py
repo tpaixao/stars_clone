@@ -82,14 +82,24 @@ class RaceView(BaseModel):
     growth_rate: float = 0.10
 
 
-class DesignView(BaseModel):
+class DesignStats(BaseModel):
+    """Compiled aggregate stats of a ship design (serializer design dict)."""
+
     id: int
     name: str
+    owner_id: Optional[int] = None
+    hull_id: Optional[int] = None
+    slot_fills: List[Optional[int]] = []
     fuel_capacity: int
     scanner_range: float
     warp_efficiency: float
-    attack: int
-    hit_points: int
+    beam_attack: int = 0
+    torpedo_attack: int = 0
+    torpedo_accuracy: float = 0.0
+    computer_bonus: float = 0.0
+    jammer_penalty: float = 0.0
+    armor: int = 0
+    shields: int = 0
     cargo_capacity: int
     is_colonizer: bool
     cost_resources: int
@@ -97,6 +107,54 @@ class DesignView(BaseModel):
     cost_boranium: int
     cost_germanium: int
     tech_requirements: Dict[str, int]
+
+
+class DesignView(DesignStats):
+    available: bool
+
+
+SlotType = Literal[
+    "engine", "weapon", "defense", "electronics", "mechanical", "general"
+]
+
+
+class HullView(BaseModel):
+    id: int
+    name: str
+    base_armor: int
+    base_fuel: int
+    base_scanner: float
+    slots: List[SlotType]
+    cost_resources: int
+    cost_ironium: int
+    cost_boranium: int
+    cost_germanium: int
+    tech_requirements: Dict[str, int]
+    requires_colonization_module: bool
+    available: bool
+
+
+class ComponentView(BaseModel):
+    id: int
+    name: str
+    slot: SlotType
+    cost_resources: int
+    cost_ironium: int
+    cost_boranium: int
+    cost_germanium: int
+    tech_requirements: Dict[str, int]
+    warp_efficiency: float = 0.0
+    fuel_bonus: int = 0
+    kind: Literal["", "beam", "torpedo"] = ""
+    attack: int = 0
+    accuracy: float = 0.0
+    armor: int = 0
+    shield: int = 0
+    scanner_range: float = 0.0
+    computer_bonus: float = 0.0
+    jammer_penalty: float = 0.0
+    cargo: int = 0
+    is_colonizer: bool = False
     available: bool
 
 
@@ -172,6 +230,18 @@ class ResearchOrderIn(BaseModel):
     budget_pct: int = Field(default=15, ge=0, le=100)
 
 
+class CreateDesignOrderIn(BaseModel):
+    type: Literal["create_design"]
+    name: str
+    hull_id: int
+    slot_fills: List[Optional[int]] = []
+
+
+class DeleteDesignOrderIn(BaseModel):
+    type: Literal["delete_design"]
+    design_id: int
+
+
 OrderIn = Annotated[
     Union[
         MoveOrderIn,
@@ -181,6 +251,8 @@ OrderIn = Annotated[
         TransferOrderIn,
         ProductionOrderIn,
         ResearchOrderIn,
+        CreateDesignOrderIn,
+        DeleteDesignOrderIn,
     ],
     Field(discriminator="type"),
 ]
@@ -266,6 +338,8 @@ class PlayerViewResponse(BaseModel):
     research_next_cost: Dict[str, int] = {}
     research_per_turn: int = 0
     ship_designs: List[DesignView]
+    hulls: List[HullView] = []
+    components: List[ComponentView] = []
     my_planets: List[PlanetView]
     my_fleets: List[FleetView]
     scanned_planets: List[PlanetView]
@@ -279,3 +353,19 @@ class PlayerViewResponse(BaseModel):
 class SubmitOrdersResponse(BaseModel):
     accepted: bool
     turn_processed: bool
+
+
+class PreviewDesignRequest(BaseModel):
+    """A prospective design to compile/validate against the player's tech."""
+
+    name: str = ""
+    hull_id: int
+    slot_fills: List[Optional[int]] = []
+
+
+class PreviewDesignResponse(BaseModel):
+    valid: bool
+    errors: List[str] = []
+    # Compiled aggregates + cost; None when the recipe cannot be compiled
+    # at all (unknown hull/component or wrong slot count)
+    stats: Optional[DesignStats] = None

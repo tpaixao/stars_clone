@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Union, List
+from typing import Union, List, Optional
 
 from .production import ProductionItem
 
@@ -89,6 +89,25 @@ class SetResearchOrder:
     budget_pct: int = 15
 
 
+@dataclass
+class CreateDesignOrder:
+    """Create a new ship design from a hull and per-slot component fills."""
+
+    type: str = "create_design"
+    name: str = ""
+    hull_id: int = 0
+    # Component id per hull slot index; None = slot left empty
+    slot_fills: List[Optional[int]] = field(default_factory=list)
+
+
+@dataclass
+class DeleteDesignOrder:
+    """Delete an owned ship design (only while no ships use it)."""
+
+    type: str = "delete_design"
+    design_id: int = 0
+
+
 # Union type for all orders
 Order = Union[
     MoveOrder,
@@ -98,6 +117,8 @@ Order = Union[
     TransferCargoOrder,
     SetProductionOrder,
     SetResearchOrder,
+    CreateDesignOrder,
+    DeleteDesignOrder,
 ]
 
 

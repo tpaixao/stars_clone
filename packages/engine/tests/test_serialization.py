@@ -7,8 +7,16 @@ from pathlib import Path
 
 from stars.models.galaxy import Planet
 from stars.models.fleet import Fleet, Ship
-from stars.models.orders import MoveOrder, SplitFleetOrder, PlayerOrders
+from stars.models.orders import (
+    CreateDesignOrder,
+    DeleteDesignOrder,
+    MoveOrder,
+    SplitFleetOrder,
+    PlayerOrders,
+)
+from stars.engine import shipyard
 from stars.engine.game import create_new_game
+from stars.engine.scanner import Scanner
 from stars.io.serializer import Serializer
 
 
@@ -65,6 +73,55 @@ class TestSerializer:
         assert len(restored.fleets) == len(game.fleets)
         assert len(restored.galaxy.planets) == len(game.galaxy.planets)
 
+    def test_design_roundtrip(self):
+        """Compiled designs survive the dict round-trip exactly."""
+        serializer = Serializer()
+        design = shipyard.compile_design(
+            "Sabre MkII",
+            shipyard.HULLS[4],
+            [2, 6, 7, 10, 13],
+            design_id=5,
+            owner_id=2,
+        )
+
+        data = serializer.design_to_dict(design)
+        restored = serializer.dict_to_design(data)
+
+        assert restored == design
+
+    def test_legacy_design_dict_loads_as_aggregates(self):
+        """Pre-designer saves (no hull_id) map attack/hit_points onto the
+        new beam_attack/armor fields."""
+        serializer = Serializer()
+        data = {"id": 1, "name": "Old Cruiser", "attack": 60, "hit_points": 400}
+
+        design = serializer.dict_to_design(data)
+
+        assert design.hull_id is None
+        assert design.beam_attack == 60
+        assert design.armor == 400
+        assert design.shields == 0
+        assert design.attack == 60  # derived sum still matches
+
+    def test_design_order_roundtrip(self):
+        serializer = Serializer()
+        orders = PlayerOrders(
+            player_id=1,
+            turn=3,
+            orders=[
+                CreateDesignOrder(name="Wasp", hull_id=4, slot_fills=[2, 6, None, 10, 13]),
+                DeleteDesignOrder(design_id=9),
+            ],
+        )
+
+        restored = serializer.dict_to_orders(serializer.orders_to_dict(orders))
+
+        create, delete = restored.orders
+        assert isinstance(create, CreateDesignOrder)
+        assert create.slot_fills == [2, 6, None, 10, 13]
+        assert isinstance(delete, DeleteDesignOrder)
+        assert delete.design_id == 9
+
     def test_orders_roundtrip(self):
         """Test orders serialization/deserialization."""
         serializer = Serializer()
@@ -107,6 +164,16 @@ class TestSerializer:
             assert restored.turn == game.turn
             assert restored.players[0].name == "Alice"
 
+    def test_known_enemy_designs_roundtrip(self):
+        game = create_new_game(["Alice", "Bob"], "small", seed=42)
+        game.players[0].known_enemy_designs = {3, 7}
+        serializer = Serializer()
+
+        restored = serializer.dict_to_game(serializer.game_to_dict(game))
+
+        assert restored.players[0].known_enemy_designs == {3, 7}
+        assert restored.next_design_id == game.next_design_id
+
     def test_save_load_orders(self):
         """Test saving and loading orders to file."""
         serializer = Serializer()
@@ -123,3 +190,86 @@ class TestSerializer:
             restored = serializer.load_orders(path)
             assert restored.player_id == 1
             assert len(restored.orders) == 1
+
+
+class TestDesignFogOfWar:
+    """The battle-scan rule in the player view (D3)."""
+
+    def setup_view(self, bob_fleet_near=True, battle_known=False):
+        game = create_new_game(["Alice", "Bob"], "small", seed=42)
+        alice, bob = game.players
+        serializer = Serializer()
+
+        design = shipyard.compile_design(
+            "Vendetta",
+            shipyard.HULLS[4],
+            [1, 5, 5, 10, None],
+            design_id=game.allocate_design_id(),
+            owner_id=bob.id,
+        )
+        game.ship_designs[design.id] = design
+
+        if bob_fleet_near:
+            home = game.galaxy.get_planet(alice.home_world_id)
+            x, y = home.x + 5, home.y
+        else:
+            x, y = 1.0, 1.0  # far from anything Alice can scan
+        game.add_fleet(
+            Fleet(
+                id=game.allocate_fleet_id(),
+                name="Bob's raider",
+                owner_id=bob.id,
+                x=x,
+                y=y,
+                ships=[Ship(id=game.allocate_ship_id(), design_id=design.id)],
+            )
+        )
+        if battle_known:
+            alice.known_enemy_designs.add(design.id)
+
+        scan = Scanner(game.ship_designs).calculate_visibility(
+            game.galaxy, game.fleets, alice
+        )
+        view = serializer.turn_result_to_dict(game, alice.id, scan)
+        entry = next(
+            (d for d in view["ship_designs"] if d["id"] == design.id), None
+        )
+        return view, design, entry
+
+    def test_own_and_shared_designs_fully_visible(self):
+        view, design, entry = self.setup_view(bob_fleet_near=False)
+        starter = next(d for d in view["ship_designs"] if d["id"] == 1)
+        assert starter["name"] == "Pathfinder"
+        assert starter["available"] is True
+        assert starter["armor"] > 0
+
+    def test_unscanned_enemy_design_absent(self):
+        view, design, entry = self.setup_view(bob_fleet_near=False)
+        assert entry is None
+
+    def test_scanned_enemy_design_shows_name_and_hull_only(self):
+        view, design, entry = self.setup_view(bob_fleet_near=True)
+        assert entry is not None
+        assert entry["name"] == "Vendetta"
+        assert entry["hull_id"] == 4
+        assert entry["beam_attack"] == 0
+        assert entry["armor"] == 0
+        assert entry["cost_resources"] == 0
+        assert entry["available"] is False
+
+    def test_battle_known_enemy_design_shows_full_stats(self):
+        view, design, entry = self.setup_view(bob_fleet_near=True, battle_known=True)
+        assert entry is not None
+        assert entry["beam_attack"] == design.beam_attack
+        assert entry["armor"] == design.armor
+        assert entry["available"] is False
+
+    def test_hull_and_component_catalogs_in_view(self):
+        view, design, entry = self.setup_view(bob_fleet_near=False)
+        hulls = {h["id"]: h for h in view["hulls"]}
+        comps = {c["id"]: c for c in view["components"]}
+        assert hulls[1]["available"] is True  # Scout: no tech requirement
+        assert hulls[6]["available"] is False  # Cruiser: weap 7 + constr 6
+        assert comps[1]["available"] is True  # Settler's Delight
+        assert comps[9]["available"] is False  # Heavy Blaster: weap 8
+        assert hulls[4]["slots"] == ["engine", "weapon", "weapon", "defense", "general"]

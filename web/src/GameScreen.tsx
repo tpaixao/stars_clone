@@ -1,7 +1,8 @@
 // In-game screen: map + side panels, polling for turn completion.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Session } from "./api/client";
+import { ShipDesigner } from "./designer/ShipDesigner";
 import { StarMapCanvas } from "./map/StarMapCanvas";
 import { FleetPanel } from "./panels/FleetPanel";
 import { MessagesPanel } from "./panels/MessagesPanel";
@@ -22,6 +23,7 @@ export function GameScreen({
   const state = useGameState();
   const dispatch = useGameDispatch();
   const { view, selection } = state;
+  const [designerOpen, setDesignerOpen] = useState(false);
   const viewTurnRef = useRef<number | null>(null);
   viewTurnRef.current = view?.turn ?? null;
 
@@ -86,7 +88,14 @@ export function GameScreen({
 
   return (
     <div className="game-screen">
-      <TurnBar session={session} onLeave={onLeave} />
+      <TurnBar
+        session={session}
+        onLeave={onLeave}
+        onOpenDesigner={() => setDesignerOpen(true)}
+      />
+      {designerOpen && (
+        <ShipDesigner session={session} onClose={() => setDesignerOpen(false)} />
+      )}
       <div className="game-body">
         <StarMapCanvas />
         <aside className="sidebar">

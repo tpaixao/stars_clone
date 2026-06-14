@@ -40,10 +40,20 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
     (p) => p.owner_id == null && at(p.x, p.y),
   );
 
+  // Per-design row label: name + hull; enemy designs render "stats unknown"
+  // until met in battle (the battle-scan rule redacts them to zeros)
+  const hullNames = new Map((view.hulls ?? []).map((h) => [h.id, h.name]));
   const shipSummary = new Map<string, number>();
   for (const s of fleet.ships) {
-    const name = designs.get(s.design_id)?.name ?? `design ${s.design_id}`;
-    shipSummary.set(name, (shipSummary.get(name) ?? 0) + 1);
+    const design = designs.get(s.design_id);
+    let label = design?.name ?? `design ${s.design_id}`;
+    if (design?.hull_id != null) {
+      label += ` (${hullNames.get(design.hull_id) ?? "?"})`;
+    }
+    if (!mine && design != null && (design.fuel_capacity ?? 0) === 0) {
+      label += " — stats unknown";
+    }
+    shipSummary.set(label, (shipSummary.get(label) ?? 0) + 1);
   }
 
   return (

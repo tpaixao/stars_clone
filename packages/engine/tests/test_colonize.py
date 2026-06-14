@@ -1,6 +1,6 @@
 """Tests for colonization and cargo transfer orders."""
 
-from stars.engine import designs
+from stars.engine import shipyard
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
 from stars.models.fleet import Fleet, Ship
@@ -14,12 +14,29 @@ def make_game():
     return game, alice, home
 
 
+def colony_design(game):
+    """Register a compiled colony design (250 kT cargo) if not present."""
+    for design in game.ship_designs.values():
+        if design.is_colonizer:
+            return design
+    # Colony hull + Settler's Delight, Colonization Module, Super Cargo Pod
+    design = shipyard.compile_design(
+        "Colony Ship",
+        shipyard.HULLS[2],
+        [1, 25, 23],
+        design_id=game.allocate_design_id(),
+    )
+    game.ship_designs[design.id] = design
+    return design
+
+
 def add_colony_fleet(game, player, x, y, colonists=25_000):
     """Add a fleet with a loaded colony ship at the given location."""
+    design = colony_design(game)
     ship = Ship(
         id=game.allocate_ship_id(),
-        design_id=designs.COLONY_SHIP.id,
-        fuel=designs.COLONY_SHIP.fuel_capacity,
+        design_id=design.id,
+        fuel=design.fuel_capacity,
         cargo_colonists=colonists,
     )
     fleet = Fleet(
@@ -182,7 +199,9 @@ class TestFullColonizationFlow:
         from stars.models.orders import SetProductionOrder
 
         game, alice, home = make_game()
-        alice.tech_levels["construction"] = 1  # skip research wait
+        # Super Cargo Pod is the highest tech in the recipe (construction 3)
+        alice.tech_levels["construction"] = 3
+        design = colony_design(game)
 
         # Queue a colony ship
         processor = TurnProcessor(game)
@@ -196,7 +215,7 @@ class TestFullColonizationFlow:
                         items=[
                             ProductionItem(
                                 item_type="ship",
-                                design_id=designs.COLONY_SHIP.id,
+                                design_id=design.id,
                                 quantity=1,
                             )
                         ],

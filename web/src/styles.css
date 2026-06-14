@@ -164,6 +164,85 @@ input[type="number"] { width: 90px; }
 .tech-bar-fill { height: 100%; background: var(--accent); }
 .tech-unlocks { font-size: 12px; margin-top: 3px; padding-left: 2px; }
 
+/* --- ship designer --- */
+.designer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 4, 10, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.designer {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: min(960px, 94vw);
+  height: min(640px, 92vh);
+  display: flex;
+  flex-direction: column;
+}
+.designer-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.designer-header h2 { margin: 0; font-size: 17px; color: var(--accent); }
+.designer-header .spacer { flex: 1; }
+.designer-header .warn { color: var(--warn); }
+.designer-body { display: flex; flex: 1; min-height: 0; }
+.design-list {
+  width: 250px;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 10px;
+}
+.design-list h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+.design-list ul { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.design-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.design-list li.deleting { opacity: 0.5; }
+.design-list li .muted { font-size: 12px; }
+.design-form { flex: 1; overflow-y: auto; padding: 14px 16px; }
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #151926;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+.slot-card .slot-type { font-size: 10px; letter-spacing: 1px; color: var(--muted); }
+.slot-card select { width: 100%; }
+.design-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  background: #151926;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 10px 0;
+}
+.tag.pending { background: #3a3214; color: var(--warn); }
+
 .muted { color: var(--muted); font-size: 13px; }
 .error { color: var(--danger); font-size: 13px; }
 .loading {

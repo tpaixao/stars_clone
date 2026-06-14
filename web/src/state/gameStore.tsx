@@ -63,6 +63,13 @@ export type Action =
     }
   | { type: "stage_production"; planetId: number; items: ProductionItem[] }
   | { type: "stage_research"; field: string; budgetPct: number }
+  | {
+      type: "stage_create_design";
+      name: string;
+      hullId: number;
+      slotFills: (number | null)[];
+    }
+  | { type: "stage_delete_design"; designId: number }
   | { type: "unstage"; index: number }
   | { type: "start_targeting"; fleetId: number; warp: number }
   | { type: "cancel_targeting" }
@@ -158,6 +165,29 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
             field: action.field as "weapons" | "propulsion" | "construction" | "electronics",
             budget_pct: action.budgetPct,
           },
+        ),
+      };
+    case "stage_create_design":
+      // Append: a player may stage several new designs in one turn
+      return {
+        ...state,
+        stagedOrders: [
+          ...state.stagedOrders,
+          {
+            type: "create_design",
+            name: action.name,
+            hull_id: action.hullId,
+            slot_fills: action.slotFills,
+          },
+        ],
+      };
+    case "stage_delete_design":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "delete_design" && o.design_id === action.designId,
+          { type: "delete_design", design_id: action.designId },
         ),
       };
     case "unstage":

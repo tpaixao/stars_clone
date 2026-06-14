@@ -6,10 +6,9 @@ import random
 from typing import Optional, List
 
 from ..models.galaxy import Galaxy, Planet
-from ..models.fleet import Fleet, Ship
+from ..models.fleet import Fleet, Ship, ShipDesign
 from ..models.player import Player, Race
 from . import rules
-from .designs import SCOUT as DEFAULT_SCOUT_DESIGN
 
 # Planet name components
 NAME_PREFIXES = [
@@ -112,13 +111,13 @@ class GalaxyGenerator:
         player.known_planets.add(planet.id)
 
     def generate_starting_fleet(
-        self, fleet_id: int, player: Player, x: float, y: float
+        self, fleet_id: int, player: Player, x: float, y: float, design: ShipDesign
     ) -> Fleet:
         """Generate a starting scout fleet for a player."""
         ship = Ship(
             id=1,
-            design_id=DEFAULT_SCOUT_DESIGN.id,
-            fuel=DEFAULT_SCOUT_DESIGN.fuel_capacity,
+            design_id=design.id,
+            fuel=design.fuel_capacity,
         )
         fleet = Fleet(
             id=fleet_id,

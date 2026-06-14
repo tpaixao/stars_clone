@@ -1,0 +1,433 @@
+"""Hull and component catalogs, design compilation and validation.
+
+This module replaces the static design catalog: players create their own
+``ShipDesign``s by filling a hull's typed slots from the component catalog.
+All hull/component balance numbers live HERE (the catalogs are the
+``rules.py`` of the ship designer); cross-cutting constants such as the
+design cap stay in ``rules.py``.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+
+from ..models.design import (
+    Component,
+    Hull,
+    SLOT_ELECTRONICS,
+    SLOT_ENGINE,
+    SLOT_GENERAL,
+    SLOT_MECHANICAL,
+    SLOT_WEAPON,
+    SLOT_DEFENSE,
+    WEAPON_BEAM,
+    WEAPON_TORPEDO,
+)
+from ..models.fleet import ShipDesign
+from ..models.player import Player
+from . import rules
+
+# --- Hull catalog ---
+
+HULLS: Dict[int, Hull] = {
+    h.id: h
+    for h in (
+        Hull(
+            id=1,
+            name="Scout",
+            base_armor=10,
+            base_fuel=50,
+            slots=(SLOT_ENGINE, SLOT_ELECTRONICS, SLOT_GENERAL),
+            cost_resources=8,
+            cost_ironium=4,
+            cost_boranium=2,
+            cost_germanium=2,
+        ),
+        Hull(
+            id=2,
+            name="Colony",
+            base_armor=20,
+            base_fuel=150,
+            slots=(SLOT_ENGINE, SLOT_MECHANICAL, SLOT_GENERAL),
+            cost_resources=20,
+            cost_ironium=10,
+            cost_boranium=5,
+            cost_germanium=10,
+            tech_requirements={"construction": 1},
+            requires_colonization_module=True,
+        ),
+        Hull(
+            id=3,
+            name="Freighter",
+            base_armor=30,
+            base_fuel=200,
+            slots=(SLOT_ENGINE, SLOT_MECHANICAL, SLOT_MECHANICAL, SLOT_GENERAL),
+            cost_resources=18,
+            cost_ironium=12,
+            cost_boranium=2,
+            cost_germanium=5,
+            tech_requirements={"construction": 2},
+        ),
+        Hull(
+            id=4,
+            name="Frigate",
+            base_armor=40,
+            base_fuel=100,
+            slots=(SLOT_ENGINE, SLOT_WEAPON, SLOT_WEAPON, SLOT_DEFENSE, SLOT_GENERAL),
+            cost_resources=25,
+            cost_ironium=12,
+            cost_boranium=8,
+            cost_germanium=4,
+            tech_requirements={"weapons": 2},
+        ),
+        Hull(
+            id=5,
+            name="Destroyer",
+            base_armor=80,
+            base_fuel=150,
+            slots=(
+                SLOT_ENGINE,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_DEFENSE,
+                SLOT_DEFENSE,
+                SLOT_ELECTRONICS,
+            ),
+            cost_resources=45,
+            cost_ironium=22,
+            cost_boranium=15,
+            cost_germanium=7,
+            tech_requirements={"weapons": 4, "construction": 3},
+        ),
+        Hull(
+            id=6,
+            name="Cruiser",
+            base_armor=200,
+            base_fuel=250,
+            slots=(
+                SLOT_ENGINE,
+                SLOT_ENGINE,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_DEFENSE,
+                SLOT_DEFENSE,
+                SLOT_DEFENSE,
+                SLOT_ELECTRONICS,
+                SLOT_GENERAL,
+            ),
+            cost_resources=90,
+            cost_ironium=45,
+            cost_boranium=30,
+            cost_germanium=14,
+            tech_requirements={"weapons": 7, "construction": 6},
+        ),
+    )
+}
+
+# --- Component catalog ---
+
+COMPONENTS: Dict[int, Component] = {
+    c.id: c
+    for c in (
+        # Engines (propulsion-gated; efficiency multiplies fuel cost, lower = better)
+        Component(
+            id=1, name="Settler's Delight", slot=SLOT_ENGINE,
+            warp_efficiency=1.0,
+            cost_resources=4, cost_ironium=2, cost_germanium=2,
+        ),
+        Component(
+            id=2, name="Long Hump 6", slot=SLOT_ENGINE,
+            warp_efficiency=0.85, fuel_bonus=20,
+            cost_resources=8, cost_ironium=4, cost_germanium=3,
+            tech_requirements={"propulsion": 1},
+        ),
+        Component(
+            id=3, name="Daddy Long Legs", slot=SLOT_ENGINE,
+            warp_efficiency=0.70, fuel_bonus=40,
+            cost_resources=16, cost_ironium=8, cost_germanium=6,
+            tech_requirements={"propulsion": 3},
+        ),
+        Component(
+            id=4, name="Trans-Galactic Drive", slot=SLOT_ENGINE,
+            warp_efficiency=0.50, fuel_bonus=80,
+            cost_resources=32, cost_ironium=14, cost_germanium=12,
+            tech_requirements={"propulsion": 6},
+        ),
+        # Weapons (weapons-gated)
+        Component(
+            id=5, name="Laser", slot=SLOT_WEAPON,
+            kind=WEAPON_BEAM, attack=5,
+            cost_resources=5, cost_boranium=4,
+        ),
+        Component(
+            id=6, name="X-Ray Laser", slot=SLOT_WEAPON,
+            kind=WEAPON_BEAM, attack=10,
+            cost_resources=9, cost_boranium=7,
+            tech_requirements={"weapons": 2},
+        ),
+        # Torpedo attack tuned in D6 balance pass (was 18/30): with the
+        # 2-round standoff + shield piercing, equal-cost mirror matches were
+        # one-sided above these values.
+        Component(
+            id=7, name="Beta Torpedo", slot=SLOT_WEAPON,
+            kind=WEAPON_TORPEDO, attack=15, accuracy=0.65,
+            cost_resources=18, cost_ironium=2, cost_boranium=13,
+            tech_requirements={"weapons": 4},
+        ),
+        Component(
+            id=8, name="Delta Torpedo", slot=SLOT_WEAPON,
+            kind=WEAPON_TORPEDO, attack=25, accuracy=0.75,
+            cost_resources=30, cost_ironium=3, cost_boranium=20,
+            tech_requirements={"weapons": 6},
+        ),
+        Component(
+            id=9, name="Heavy Blaster", slot=SLOT_WEAPON,
+            kind=WEAPON_BEAM, attack=50,
+            cost_resources=40, cost_ironium=5, cost_boranium=25,
+            tech_requirements={"weapons": 8},
+        ),
+        # Defense: armor is permanent hp, shields regenerate between battles
+        Component(
+            id=10, name="Tritanium Armor", slot=SLOT_DEFENSE,
+            armor=15,
+            cost_resources=5, cost_ironium=5,
+        ),
+        Component(
+            id=11, name="Carbonic Armor", slot=SLOT_DEFENSE,
+            armor=35,
+            cost_resources=10, cost_ironium=9,
+            tech_requirements={"construction": 3},
+        ),
+        Component(
+            id=12, name="Neutronium Armor", slot=SLOT_DEFENSE,
+            armor=70,
+            cost_resources=20, cost_ironium=15,
+            tech_requirements={"construction": 6},
+        ),
+        Component(
+            id=13, name="Mole-skin Shield", slot=SLOT_DEFENSE,
+            shield=10,
+            cost_resources=4, cost_germanium=3,
+            tech_requirements={"electronics": 1},
+        ),
+        Component(
+            id=14, name="Wolverine Shield", slot=SLOT_DEFENSE,
+            shield=30,
+            cost_resources=9, cost_germanium=7,
+            tech_requirements={"electronics": 4},
+        ),
+        Component(
+            id=15, name="Bear Neutrino Shield", slot=SLOT_DEFENSE,
+            shield=60,
+            cost_resources=18, cost_germanium=13,
+            tech_requirements={"electronics": 7},
+        ),
+        # Electronics
+        Component(
+            id=16, name="Bat Scanner", slot=SLOT_ELECTRONICS,
+            scanner_range=30.0,
+            cost_resources=3, cost_germanium=2,
+        ),
+        Component(
+            id=17, name="Rhino Scanner", slot=SLOT_ELECTRONICS,
+            scanner_range=60.0,
+            cost_resources=6, cost_germanium=5,
+            tech_requirements={"electronics": 2},
+        ),
+        Component(
+            id=18, name="Battle Computer", slot=SLOT_ELECTRONICS,
+            computer_bonus=0.15,
+            cost_resources=8, cost_germanium=6,
+            tech_requirements={"electronics": 3},
+        ),
+        Component(
+            id=19, name="Mole Scanner", slot=SLOT_ELECTRONICS,
+            scanner_range=90.0,
+            cost_resources=12, cost_germanium=9,
+            tech_requirements={"electronics": 4},
+        ),
+        Component(
+            id=20, name="Jammer 20", slot=SLOT_ELECTRONICS,
+            jammer_penalty=0.15,
+            cost_resources=10, cost_germanium=8,
+            tech_requirements={"electronics": 5},
+        ),
+        Component(
+            id=21, name="Eagle Eye Scanner", slot=SLOT_ELECTRONICS,
+            scanner_range=130.0,
+            cost_resources=24, cost_germanium=16,
+            tech_requirements={"electronics": 6},
+        ),
+        # Mechanical
+        Component(
+            id=22, name="Cargo Pod", slot=SLOT_MECHANICAL,
+            cargo=70,
+            cost_resources=5, cost_ironium=5, cost_germanium=1,
+        ),
+        Component(
+            id=23, name="Super Cargo Pod", slot=SLOT_MECHANICAL,
+            cargo=200,
+            cost_resources=12, cost_ironium=10, cost_germanium=3,
+            tech_requirements={"construction": 3},
+        ),
+        Component(
+            id=24, name="Fuel Tank", slot=SLOT_MECHANICAL,
+            fuel_bonus=60,
+            cost_resources=4, cost_ironium=3,
+        ),
+        Component(
+            id=25, name="Colonization Module", slot=SLOT_MECHANICAL,
+            cargo=50, is_colonizer=True,
+            cost_resources=15, cost_ironium=5, cost_boranium=2, cost_germanium=8,
+            tech_requirements={"construction": 1},
+        ),
+    )
+}
+
+# Starter design every player can build from turn 1
+STARTER_NAME = "Pathfinder"
+STARTER_HULL_ID = 1  # Scout
+STARTER_SLOT_FILLS: List[Optional[int]] = [1, 16, 24]  # Settler's Delight, Bat Scanner, Fuel Tank
+
+
+def meets_tech(player: Player, tech_requirements: Dict[str, int]) -> bool:
+    """Whether the player's tech levels meet a set of requirements."""
+    return all(
+        player.tech_levels.get(field, 0) >= level
+        for field, level in tech_requirements.items()
+    )
+
+
+def can_build(player: Player, design: ShipDesign) -> bool:
+    """Whether a player may queue this design for production.
+
+    Requires ownership (or a shared starter design) and the design's
+    compiled tech requirements.
+    """
+    if design.owner_id is not None and design.owner_id != player.id:
+        return False
+    return meets_tech(player, design.tech_requirements)
+
+
+def _merged_tech_requirements(
+    hull: Hull, components: List[Component]
+) -> Dict[str, int]:
+    merged: Dict[str, int] = dict(hull.tech_requirements)
+    for comp in components:
+        for tech_field, level in comp.tech_requirements.items():
+            merged[tech_field] = max(merged.get(tech_field, 0), level)
+    return merged
+
+
+def compile_design(
+    name: str,
+    hull: Hull,
+    slot_fills: List[Optional[int]],
+    design_id: int = 0,
+    owner_id: Optional[int] = None,
+) -> ShipDesign:
+    """Compile a hull + slot fills down to aggregate ShipDesign stats.
+
+    Assumes the fills already passed ``validate_design``.
+    """
+    components = [COMPONENTS[cid] for cid in slot_fills if cid is not None]
+    torpedoes = [c for c in components if c.kind == WEAPON_TORPEDO]
+    engines = [c for c in components if c.slot == SLOT_ENGINE]
+
+    return ShipDesign(
+        id=design_id,
+        name=name,
+        owner_id=owner_id,
+        hull_id=hull.id,
+        slot_fills=list(slot_fills),
+        fuel_capacity=hull.base_fuel + sum(c.fuel_bonus for c in components),
+        scanner_range=max(
+            hull.base_scanner,
+            max((c.scanner_range for c in components), default=0.0),
+        ),
+        warp_efficiency=min((c.warp_efficiency for c in engines), default=1.0),
+        beam_attack=sum(c.attack for c in components if c.kind == WEAPON_BEAM),
+        torpedo_attack=sum(c.attack for c in torpedoes),
+        torpedo_accuracy=max((c.accuracy for c in torpedoes), default=0.0),
+        computer_bonus=max((c.computer_bonus for c in components), default=0.0),
+        jammer_penalty=max((c.jammer_penalty for c in components), default=0.0),
+        armor=hull.base_armor + sum(c.armor for c in components),
+        shields=sum(c.shield for c in components),
+        cargo_capacity=sum(c.cargo for c in components),
+        is_colonizer=any(c.is_colonizer for c in components),
+        cost_resources=hull.cost_resources + sum(c.cost_resources for c in components),
+        cost_ironium=hull.cost_ironium + sum(c.cost_ironium for c in components),
+        cost_boranium=hull.cost_boranium + sum(c.cost_boranium for c in components),
+        cost_germanium=hull.cost_germanium + sum(c.cost_germanium for c in components),
+        tech_requirements=_merged_tech_requirements(hull, components),
+    )
+
+
+def validate_design(
+    player: Player,
+    name: str,
+    hull_id: int,
+    slot_fills: List[Optional[int]],
+    existing_designs: Dict[int, ShipDesign],
+) -> List[str]:
+    """Validate a prospective design. Returns a list of errors (empty = valid)."""
+    errors: List[str] = []
+
+    if not name or not name.strip():
+        errors.append("Design name must not be empty")
+
+    hull = HULLS.get(hull_id)
+    if hull is None:
+        errors.append(f"Unknown hull {hull_id}")
+        return errors
+
+    if not meets_tech(player, hull.tech_requirements):
+        errors.append(f"Tech requirements not met for {hull.name} hull")
+
+    if len(slot_fills) != len(hull.slots):
+        errors.append(
+            f"{hull.name} hull has {len(hull.slots)} slots, got {len(slot_fills)} fills"
+        )
+        return errors
+
+    has_colonizer = False
+    for index, (slot_type, fill) in enumerate(zip(hull.slots, slot_fills)):
+        if fill is None:
+            if slot_type == SLOT_ENGINE:
+                errors.append(f"Engine slot {index + 1} must be filled")
+            continue
+        comp = COMPONENTS.get(fill)
+        if comp is None:
+            errors.append(f"Unknown component {fill} in slot {index + 1}")
+            continue
+        if not comp.fits_slot(slot_type):
+            errors.append(
+                f"{comp.name} does not fit the {slot_type} slot {index + 1}"
+            )
+        if not meets_tech(player, comp.tech_requirements):
+            errors.append(f"Tech requirements not met for {comp.name}")
+        if comp.is_colonizer:
+            has_colonizer = True
+
+    if hull.requires_colonization_module and not has_colonizer:
+        errors.append(f"{hull.name} hull must mount a Colonization Module")
+
+    owned = sum(1 for d in existing_designs.values() if d.owner_id == player.id)
+    if owned >= rules.DESIGN_CAP:
+        errors.append(f"Design cap reached ({rules.DESIGN_CAP} designs)")
+
+    return errors
+
+
+def starter_design(design_id: int) -> ShipDesign:
+    """The shared starter Scout every player begins with."""
+    return compile_design(
+        STARTER_NAME,
+        HULLS[STARTER_HULL_ID],
+        STARTER_SLOT_FILLS,
+        design_id=design_id,
+        owner_id=None,
+    )

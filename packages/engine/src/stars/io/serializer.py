@@ -22,9 +22,12 @@ from ..models.orders import (
     TransferCargoOrder,
     SetProductionOrder,
     SetResearchOrder,
+    CreateDesignOrder,
+    DeleteDesignOrder,
     PlayerOrders,
 )
-from ..engine.designs import can_build as designs_can_build
+from ..models.design import Component, Hull
+from ..engine import shipyard
 from ..engine.game import GameState
 from ..engine.scanner import ScanResult
 from ..engine.turn import OrderResult
@@ -227,6 +230,7 @@ class Serializer:
             "home_world_id": player.home_world_id,
             "known_planets": sorted(player.known_planets),
             "known_fleets": sorted(player.known_fleets),
+            "known_enemy_designs": sorted(player.known_enemy_designs),
             "tech_levels": player.tech_levels,
             "research_field": player.research_field,
             "research_budget_pct": player.research_budget_pct,
@@ -243,6 +247,7 @@ class Serializer:
             home_world_id=data.get("home_world_id"),
             known_planets=set(data.get("known_planets", [])),
             known_fleets=set(data.get("known_fleets", [])),
+            known_enemy_designs=set(data.get("known_enemy_designs", [])),
             tech_levels=data.get("tech_levels") or default_tech_levels(),
             research_field=data.get("research_field", "construction"),
             research_budget_pct=data.get("research_budget_pct", 15),
@@ -257,11 +262,19 @@ class Serializer:
         return {
             "id": design.id,
             "name": design.name,
+            "owner_id": design.owner_id,
+            "hull_id": design.hull_id,
+            "slot_fills": list(design.slot_fills),
             "fuel_capacity": design.fuel_capacity,
             "scanner_range": design.scanner_range,
             "warp_efficiency": design.warp_efficiency,
-            "attack": design.attack,
-            "hit_points": design.hit_points,
+            "beam_attack": design.beam_attack,
+            "torpedo_attack": design.torpedo_attack,
+            "torpedo_accuracy": design.torpedo_accuracy,
+            "computer_bonus": design.computer_bonus,
+            "jammer_penalty": design.jammer_penalty,
+            "armor": design.armor,
+            "shields": design.shields,
             "cargo_capacity": design.cargo_capacity,
             "is_colonizer": design.is_colonizer,
             "cost_resources": design.cost_resources,
@@ -272,15 +285,27 @@ class Serializer:
         }
 
     def dict_to_design(self, data: Dict[str, Any]) -> ShipDesign:
-        """Convert a dictionary to a ship design."""
+        """Convert a dictionary to a ship design.
+
+        Pre-designer dicts (no ``hull_id``) deserialize as legacy aggregate
+        designs: ``attack`` becomes beam attack and ``hit_points`` armor.
+        """
         return ShipDesign(
             id=data["id"],
             name=data["name"],
+            owner_id=data.get("owner_id"),
+            hull_id=data.get("hull_id"),
+            slot_fills=list(data.get("slot_fills", [])),
             fuel_capacity=data.get("fuel_capacity", 100),
             scanner_range=data.get("scanner_range", 50.0),
             warp_efficiency=data.get("warp_efficiency", 1.0),
-            attack=data.get("attack", 0),
-            hit_points=data.get("hit_points", 20),
+            beam_attack=data.get("beam_attack", data.get("attack", 0)),
+            torpedo_attack=data.get("torpedo_attack", 0),
+            torpedo_accuracy=data.get("torpedo_accuracy", 0.0),
+            computer_bonus=data.get("computer_bonus", 0.0),
+            jammer_penalty=data.get("jammer_penalty", 0.0),
+            armor=data.get("armor", data.get("hit_points", 20)),
+            shields=data.get("shields", 0),
             cargo_capacity=data.get("cargo_capacity", 0),
             is_colonizer=data.get("is_colonizer", False),
             cost_resources=data.get("cost_resources", 20),
@@ -289,6 +314,50 @@ class Serializer:
             cost_germanium=data.get("cost_germanium", 0),
             tech_requirements=data.get("tech_requirements", {}),
         )
+
+    # --- Hulls / components (designer catalogs, view-only) ---
+
+    def hull_to_dict(self, hull: Hull) -> Dict[str, Any]:
+        """Convert a hull to a dictionary."""
+        return {
+            "id": hull.id,
+            "name": hull.name,
+            "base_armor": hull.base_armor,
+            "base_fuel": hull.base_fuel,
+            "base_scanner": hull.base_scanner,
+            "slots": list(hull.slots),
+            "cost_resources": hull.cost_resources,
+            "cost_ironium": hull.cost_ironium,
+            "cost_boranium": hull.cost_boranium,
+            "cost_germanium": hull.cost_germanium,
+            "tech_requirements": hull.tech_requirements,
+            "requires_colonization_module": hull.requires_colonization_module,
+        }
+
+    def component_to_dict(self, comp: Component) -> Dict[str, Any]:
+        """Convert a component to a dictionary."""
+        return {
+            "id": comp.id,
+            "name": comp.name,
+            "slot": comp.slot,
+            "cost_resources": comp.cost_resources,
+            "cost_ironium": comp.cost_ironium,
+            "cost_boranium": comp.cost_boranium,
+            "cost_germanium": comp.cost_germanium,
+            "tech_requirements": comp.tech_requirements,
+            "warp_efficiency": comp.warp_efficiency,
+            "fuel_bonus": comp.fuel_bonus,
+            "kind": comp.kind,
+            "attack": comp.attack,
+            "accuracy": comp.accuracy,
+            "armor": comp.armor,
+            "shield": comp.shield,
+            "scanner_range": comp.scanner_range,
+            "computer_bonus": comp.computer_bonus,
+            "jammer_penalty": comp.jammer_penalty,
+            "cargo": comp.cargo,
+            "is_colonizer": comp.is_colonizer,
+        }
 
     # --- Game State ---
 
@@ -305,6 +374,7 @@ class Serializer:
             },
             "next_fleet_id": game.next_fleet_id,
             "next_ship_id": game.next_ship_id,
+            "next_design_id": game.next_design_id,
             "seed": game.seed,
             "rng_state": self._rng_state_to_json(game.rng),
             "status": game.status,
@@ -325,6 +395,10 @@ class Serializer:
             },
             next_fleet_id=data.get("next_fleet_id", 1),
             next_ship_id=data.get("next_ship_id", 1),
+            next_design_id=data.get(
+                "next_design_id",
+                max((int(k) for k in data.get("ship_designs", {})), default=0) + 1,
+            ),
             seed=data.get("seed", 0),
             status=data.get("status", "active"),
             winner_id=data.get("winner_id"),
@@ -422,6 +496,18 @@ class Serializer:
                 "field": order.field,
                 "budget_pct": order.budget_pct,
             }
+        elif isinstance(order, CreateDesignOrder):
+            return {
+                "type": "create_design",
+                "name": order.name,
+                "hull_id": order.hull_id,
+                "slot_fills": list(order.slot_fills),
+            }
+        elif isinstance(order, DeleteDesignOrder):
+            return {
+                "type": "delete_design",
+                "design_id": order.design_id,
+            }
         else:
             raise ValueError(f"Unknown order type: {type(order)}")
 
@@ -470,6 +556,14 @@ class Serializer:
                 field=data["field"],
                 budget_pct=data.get("budget_pct", 15),
             )
+        elif order_type == "create_design":
+            return CreateDesignOrder(
+                name=data.get("name", ""),
+                hull_id=data["hull_id"],
+                slot_fills=list(data.get("slot_fills", [])),
+            )
+        elif order_type == "delete_design":
+            return DeleteDesignOrder(design_id=data["design_id"])
         else:
             raise ValueError(f"Unknown order type: {order_type}")
 
@@ -540,6 +634,45 @@ class Serializer:
                 d["mining_per_turn"] = {"ironium": 0, "boranium": 0, "germanium": 0}
             return d
 
+        def design_view(design: ShipDesign) -> Optional[Dict[str, Any]]:
+            """A design as this player may see it, or None if invisible.
+
+            Own and shared designs are fully visible. Enemy designs appear
+            once one of their ships is scanned — name and hull type only —
+            and reveal full stats only after meeting them in battle
+            (the battle-scan rule).
+            """
+            mine = design.owner_id is None or design.owner_id == player_id
+            if mine:
+                d = self.design_to_dict(design)
+                d["available"] = shipyard.can_build(player, design) if player else False
+                return d
+            known = player is not None and design.id in player.known_enemy_designs
+            scanned = design.id in scanned_design_ids
+            if not known and not scanned:
+                return None
+            if known:
+                d = self.design_to_dict(design)
+            else:
+                # Battle-scan rule: until met in combat, only name + hull
+                d = self.design_to_dict(
+                    ShipDesign(
+                        id=design.id,
+                        name=design.name,
+                        owner_id=design.owner_id,
+                        hull_id=design.hull_id,
+                        fuel_capacity=0,
+                        scanner_range=0.0,
+                        warp_efficiency=0.0,
+                        armor=0,
+                        cost_resources=0,
+                    )
+                )
+            d["available"] = False
+            return d
+
+        scanned_design_ids = {s.design_id for f in scanned_fleets for s in f.ships}
+
         result = {
             "player_id": player_id,
             "turn": game.turn,
@@ -574,11 +707,29 @@ class Serializer:
                 else 0
             ),
             "ship_designs": [
-                {
-                    **self.design_to_dict(design),
-                    "available": designs_can_build(player, design) if player else False,
-                }
+                view
                 for design in game.ship_designs.values()
+                for view in [design_view(design)]
+                if view is not None
+            ],
+            # Designer catalogs (availability = tech requirements met)
+            "hulls": [
+                {
+                    **self.hull_to_dict(hull),
+                    "available": shipyard.meets_tech(player, hull.tech_requirements)
+                    if player
+                    else False,
+                }
+                for hull in shipyard.HULLS.values()
+            ],
+            "components": [
+                {
+                    **self.component_to_dict(comp),
+                    "available": shipyard.meets_tech(player, comp.tech_requirements)
+                    if player
+                    else False,
+                }
+                for comp in shipyard.COMPONENTS.values()
             ],
             "my_planets": [planet_view(p) for p in my_planets],
             "my_fleets": [self.fleet_to_dict(f) for f in my_fleets],

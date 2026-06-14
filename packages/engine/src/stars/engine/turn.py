@@ -15,12 +15,14 @@ from ..models.orders import (
     TransferCargoOrder,
     SetProductionOrder,
     SetResearchOrder,
+    CreateDesignOrder,
+    DeleteDesignOrder,
     PlayerOrders,
 )
 from ..models.fleet import Fleet, Ship
 from ..models.player import RESEARCH_FIELDS
 from ..models.production import ITEM_TYPES
-from . import combat, designs, economy, research, rules
+from . import combat, economy, research, rules, shipyard
 from .game import GameState
 from .habitability import habitability
 from .scanner import Scanner
@@ -61,6 +63,8 @@ class TurnProcessor:
             TransferCargoOrder: (self.validate_transfer_order, self._exec_transfer),
             SetProductionOrder: (self.validate_production_order, self._exec_production),
             SetResearchOrder: (self.validate_research_order, self._exec_research),
+            CreateDesignOrder: (self.validate_create_design_order, self._exec_create_design),
+            DeleteDesignOrder: (self.validate_delete_design_order, self._exec_delete_design),
         }
 
     def validate_move_order(self, order: MoveOrder, player_id: int) -> Optional[str]:
@@ -223,8 +227,8 @@ class TurnProcessor:
                 design = self.game.ship_designs.get(item.design_id)
                 if design is None:
                     return f"Ship design {item.design_id} not found"
-                if not designs.can_build(player, design):
-                    return f"Tech requirements not met for {design.name}"
+                if not shipyard.can_build(player, design):
+                    return f"Cannot build {design.name}: not owned or tech requirements not met"
         return None
 
     def validate_research_order(
@@ -235,6 +239,43 @@ class TurnProcessor:
             return f"Unknown research field: {order.field}"
         if not 0 <= order.budget_pct <= 100:
             return "Research budget must be between 0 and 100 percent"
+        return None
+
+    def validate_create_design_order(
+        self, order: CreateDesignOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a create-design order via the shipyard rules."""
+        player = self.game.get_player(player_id)
+        if player is None:
+            return f"Player {player_id} not found"
+        errors = shipyard.validate_design(
+            player, order.name, order.hull_id, order.slot_fills, self.game.ship_designs
+        )
+        if errors:
+            return "; ".join(errors)
+        return None
+
+    def validate_delete_design_order(
+        self, order: DeleteDesignOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a delete-design order."""
+        design = self.game.ship_designs.get(order.design_id)
+        if design is None:
+            return f"Design {order.design_id} not found"
+        if design.owner_id != player_id:
+            return f"Design {design.name} is not owned by player"
+        in_use = any(
+            s.design_id == order.design_id for f in self.game.fleets for s in f.ships
+        )
+        if in_use:
+            return f"Design {design.name} still has ships in service"
+        queued = any(
+            item.item_type == "ship" and item.design_id == order.design_id
+            for p in self.game.galaxy.planets
+            for item in p.production_queue
+        )
+        if queued:
+            return f"Design {design.name} is still queued for production"
         return None
 
     def execute_move_order(self, order: MoveOrder) -> None:
@@ -417,6 +458,30 @@ class TurnProcessor:
         player.research_budget_pct = order.budget_pct
         return f"Research set to {order.field} at {order.budget_pct}%"
 
+    def _exec_create_design(self, order: CreateDesignOrder, player_id: int) -> str:
+        hull = shipyard.HULLS[order.hull_id]
+        design = shipyard.compile_design(
+            order.name.strip(),
+            hull,
+            order.slot_fills,
+            design_id=self.game.allocate_design_id(),
+            owner_id=player_id,
+        )
+        self.game.ship_designs[design.id] = design
+        self.game.events.append(
+            GameEvent(
+                turn=self.game.turn,
+                kind="design_created",
+                text=f"New ship design commissioned: {design.name} ({hull.name} hull).",
+                player_id=player_id,
+            )
+        )
+        return f"Design {design.name} created"
+
+    def _exec_delete_design(self, order: DeleteDesignOrder, player_id: int) -> str:
+        design = self.game.ship_designs.pop(order.design_id)
+        return f"Design {design.name} deleted"
+
     def process_orders(
         self, player_orders: PlayerOrders
     ) -> TurnResult:
@@ -454,7 +519,9 @@ class TurnProcessor:
 
             if distance <= max_distance:
                 # Arrive at destination
-                fuel_cost = fleet.get_fuel_cost(distance, fleet.warp_speed)
+                fuel_cost = fleet.get_fuel_cost(
+                    distance, fleet.warp_speed, self.game.ship_designs
+                )
                 fleet.consume_fuel(fuel_cost)
                 fleet.x = fleet.destination_x
                 fleet.y = fleet.destination_y
@@ -463,7 +530,9 @@ class TurnProcessor:
                 fleet.warp_speed = 0
             else:
                 # Move toward destination
-                fuel_cost = fleet.get_fuel_cost(max_distance, fleet.warp_speed)
+                fuel_cost = fleet.get_fuel_cost(
+                    max_distance, fleet.warp_speed, self.game.ship_designs
+                )
                 if fuel_cost > fleet.get_total_fuel():
                     # Not enough fuel, stop
                     fleet.destination_x = None

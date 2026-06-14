@@ -8,11 +8,15 @@ separated so any client (web, CLI, AI) plays through the same JSON contract.
 
 ```
 packages/engine/src/stars/    stars-engine: pure-stdlib dataclasses, no deps
-  models/        Planet, Fleet/Ship/ShipDesign, Player/Race, orders, events
+  models/        Planet, Fleet/Ship/ShipDesign, Player/Race, design.py
+                 (Hull/Component + slot types), orders, events
   engine/        turn.py (9-phase TurnProcessor), economy.py, combat.py,
                  research.py, habitability.py, scanner.py (fog of war),
-                 designs.py (static ship catalog), generator.py,
+                 shipyard.py (hull/component catalogs, compile_design,
+                 validate_design), generator.py,
                  rules.py    <- ALL balance constants live here, only here
+                 (exception: hull/component stats live in shipyard.py's
+                 catalogs — the designer's own rules.py)
   io/serializer.py            <- THE contract: dict<->model for everything,
                  incl. turn_result_to_dict() = the fog-filtered player view
   cli/main.py    file-based hotseat CLI (doubles as the text client)
@@ -23,13 +27,14 @@ packages/bot/src/stars_bot/   bot.py = pure view-dict -> orders-dict function
                               (never imports the engine), selfplay.py,
                               http_runner.py
 web/                          React 19 + TS + Vite (NOT in the uv workspace)
+  src/designer/  ShipDesigner.tsx full-screen overlay (opened from TurnBar)
 ```
 
 ## Commands
 
 ```bash
 uv sync                                   # all python packages -> .venv
-uv run pytest                             # all suites (~125 tests, ~40s)
+uv run pytest                             # all suites (~180 tests, ~40s)
 uv run pytest packages/engine/tests -q    # engine only (fast)
 uv run ruff check .
 uv run python -m stars_bot.selfplay --turns 150 --seed 42   # watch bots play
@@ -96,12 +101,51 @@ cd web && npm run gen:api
   to empty orders on any bot/validation error.
 - Population is absolute colonists (not thousands). 1 kT cargo = 100
   colonists. Fleets refuel free in orbit of friendly planets.
+- The bot can't import the engine, so it mirrors two contract constants in
+  `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`) — keep them in sync
+  with `rules.py` if those ever change.
+- Designs are created during turn processing: a `create_design` staged this
+  turn is buildable only next turn (the web designer shows it as PENDING).
+- Bot self-play finishing a game within 150 turns is seed-dependent (most
+  seeds stall around the 60% planet threshold); `test_finishes_a_game` pins
+  seed 7, which does finish. Don't expect arbitrary seeds to.
 - Windows checkout: ignore the LF/CRLF git warnings.
+
+## Ship designer (post-MVP milestone, implemented)
+
+- Players compile designs from fixed hulls + typed slots (engine/weapon/
+  defense/electronics/mechanical/general; general = any non-engine) via
+  `CreateDesignOrder`; `shipyard.compile_design` reduces a recipe to the
+  aggregate stats on `ShipDesign`, so combat/economy/movement/scanner never
+  see components. Designs are immutable, capped at 16/player, deletable
+  only while unused; `owner_id=None` marks the shared starter "Pathfinder".
+- Combat: torpedoes fire alone during `COMBAT_STANDOFF_ROUNDS`, pierce
+  shields with `TORPEDO_PIERCE_FRACTION` of their damage, and resolve a
+  side-level accuracy duel (best torpedo base + best Battle Computer −
+  defender's best Jammer, clamped). Beams grind shields first. `ship.damage`
+  is armor-only; shields regenerate every battle. Bombardment uses
+  beam+torpedo attack with no accuracy/shield logic.
+- Design fog of war ("battle-scan"): scanned enemy fleets reveal design
+  name + hull only; `Player.known_enemy_designs` (populated by combat)
+  unlocks full stats. Own + shared designs are always fully visible.
+- The view carries the full `hulls` and `components` catalogs, each entry
+  with an `available` flag (tech met) — clients and the bot build designer
+  UIs/recipes from these instead of hardcoding the catalogs.
+- Fleet fuel cost = `distance * warp² / 10 * worst warp_efficiency` among
+  the fleet's ships (lower efficiency is better; engines are
+  propulsion-gated).
+- `POST /api/games/{id}/preview-design` compiles/validates a prospective
+  design server-side; the web designer renders its output verbatim (never
+  re-implement compile math client-side).
+- The legacy `attack`/`hit_points` design fields are derived properties
+  (beam+torpedo, armor+shields) kept for old saves; the serializer reads
+  them as fallbacks but no longer emits them in views.
 
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 
-Static ship catalog gated by tech (no component slots); everyone hostile, no
-diplomacy; colonize/transfer are immediate orders, not waypoint tasks;
-combat has no fleeing and the armed winner kills unarmed survivors. Post-MVP
-wishlist: waypoint queues, diplomacy, custom designs, minefields/stargates,
-LLM-driven opponents (the bot contract was designed for this).
+Everyone hostile, no diplomacy; colonize/transfer are immediate orders, not
+waypoint tasks; combat has no fleeing and the armed winner kills unarmed
+survivors; torpedo accuracy is an expected-value multiplier (no per-shot
+rolls); no per-component battle damage. Post-MVP wishlist: waypoint queues,
+diplomacy, minefields/stargates, LLM-driven opponents (the bot contract was
+designed for this).

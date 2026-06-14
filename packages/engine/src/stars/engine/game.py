@@ -10,7 +10,7 @@ from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, ShipDesign
 from ..models.player import Player
-from . import designs
+from . import shipyard
 from .generator import GalaxyGenerator
 
 
@@ -25,6 +25,7 @@ class GameState:
     ship_designs: Dict[int, ShipDesign] = field(default_factory=dict)
     next_fleet_id: int = 1
     next_ship_id: int = 1
+    next_design_id: int = 1
     # Seeded RNG: ALL randomness during turn processing must come from here
     # so that same seed + same orders => identical game (replay/determinism).
     seed: int = 0
@@ -87,6 +88,12 @@ class GameState:
         self.next_ship_id += 1
         return sid
 
+    def allocate_design_id(self) -> int:
+        """Get the next available ship design ID."""
+        did = self.next_design_id
+        self.next_design_id += 1
+        return did
+
 
 def create_new_game(
     player_names: List[str],
@@ -133,8 +140,10 @@ def create_new_game(
     # Assign homeworlds
     generator.assign_homeworlds(galaxy, players)
 
-    # Full static design catalog; tech levels gate what each player can build
-    ship_designs = dict(designs.CATALOG)
+    # Every player starts with the shared compiled starter Scout; all other
+    # designs are player-created via CreateDesignOrder.
+    starter = shipyard.starter_design(design_id=1)
+    ship_designs = {starter.id: starter}
 
     # Create starting fleets
     fleets = []
@@ -145,7 +154,7 @@ def create_new_game(
             hw = galaxy.get_planet(player.home_world_id)
             if hw:
                 fleet = generator.generate_starting_fleet(
-                    fleet_id, player, hw.x, hw.y
+                    fleet_id, player, hw.x, hw.y, starter
                 )
                 # Update ship IDs
                 for ship in fleet.ships:
@@ -162,6 +171,7 @@ def create_new_game(
         ship_designs=ship_designs,
         next_fleet_id=fleet_id,
         next_ship_id=ship_id,
+        next_design_id=starter.id + 1,
         seed=seed,
         rng=random.Random(seed),
     )

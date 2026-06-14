@@ -35,40 +35,131 @@ def _group_fleets_by_location(fleets: List[Fleet]) -> List[List[Fleet]]:
     return clusters
 
 
-def _ship_remaining_hp(game: GameState, ship: Ship) -> int:
-    design = game.ship_designs.get(ship.design_id)
-    hp = design.hit_points if design else 1
-    return max(0, hp - ship.damage)
+def _design(game: GameState, ship: Ship):
+    return game.ship_designs.get(ship.design_id)
+
+
+def _ship_armor_remaining(game: GameState, ship: Ship) -> int:
+    """Permanent hit points left. ship.damage counts ARMOR damage only."""
+    design = _design(game, ship)
+    armor = design.armor if design else 1
+    return max(0, armor - ship.damage)
 
 
 def _ship_attack(game: GameState, ship: Ship) -> int:
-    design = game.ship_designs.get(ship.design_id)
+    design = _design(game, ship)
     return design.attack if design else 0
 
 
 def _side_attack(game: GameState, ships: List[Ship]) -> int:
-    return sum(_ship_attack(game, s) for s in ships if _ship_remaining_hp(game, s) > 0)
+    return sum(
+        _ship_attack(game, s) for s in ships if _ship_armor_remaining(game, s) > 0
+    )
 
 
-def _side_remaining_hp(game: GameState, ships: List[Ship]) -> int:
-    return sum(_ship_remaining_hp(game, s) for s in ships)
+def _side_remaining_hp(
+    game: GameState, ships: List[Ship], shields: Dict[int, int]
+) -> int:
+    return sum(
+        _ship_armor_remaining(game, s) + shields.get(s.id, 0)
+        for s in ships
+        if _ship_armor_remaining(game, s) > 0
+    )
 
 
-def _apply_damage(game: GameState, ships: List[Ship], damage: int) -> None:
-    """Pour a damage pool into ships, weakest (lowest remaining hp) first."""
-    for ship in sorted(ships, key=lambda s: (_ship_remaining_hp(game, s), s.id)):
+def _alive(game: GameState, ships: List[Ship]) -> List[Ship]:
+    return [s for s in ships if _ship_armor_remaining(game, s) > 0]
+
+
+def _apply_damage(
+    game: GameState,
+    ships: List[Ship],
+    damage: int,
+    shields: Dict[int, int],
+    pierce_shields: bool = False,
+) -> None:
+    """Pour a damage pool into ships, weakest first.
+
+    Normally a ship's remaining shields absorb damage before its armor;
+    with ``pierce_shields`` the pool goes straight to armor (torpedoes).
+    """
+    order = sorted(
+        ships,
+        key=lambda s: (
+            _ship_armor_remaining(game, s) + shields.get(s.id, 0),
+            s.id,
+        ),
+    )
+    for ship in order:
         if damage <= 0:
             break
-        remaining = _ship_remaining_hp(game, ship)
-        if remaining <= 0:
+        armor_left = _ship_armor_remaining(game, ship)
+        if armor_left <= 0:
             continue
-        dealt = min(damage, remaining)
+        if not pierce_shields:
+            shield_left = shields.get(ship.id, 0)
+            absorbed = min(damage, shield_left)
+            shields[ship.id] = shield_left - absorbed
+            damage -= absorbed
+            if damage <= 0:
+                break
+        dealt = min(damage, armor_left)
         ship.damage += dealt
         damage -= dealt
 
 
+def _torpedo_accuracy(
+    game: GameState, attackers: List[Ship], defenders: List[Ship]
+) -> float:
+    """Side-level torpedo accuracy after the computer-vs-jammer duel."""
+    base = max(
+        (
+            _design(game, s).torpedo_accuracy
+            for s in attackers
+            if _design(game, s) and _design(game, s).torpedo_attack > 0
+        ),
+        default=0.0,
+    )
+    if base <= 0:
+        return 0.0
+    computer = max(
+        (_design(game, s).computer_bonus for s in attackers if _design(game, s)),
+        default=0.0,
+    )
+    jammer = max(
+        (_design(game, s).jammer_penalty for s in defenders if _design(game, s)),
+        default=0.0,
+    )
+    return max(
+        rules.TORPEDO_ACCURACY_MIN,
+        min(rules.TORPEDO_ACCURACY_MAX, base + computer - jammer),
+    )
+
+
+def _register_battle_scans(game: GameState, sides: Dict[int, List[Ship]]) -> None:
+    """Battle-scan rule: combat reveals every participating design's full
+    stats to every participant (fog of war, D3)."""
+    design_ids = {
+        s.design_id
+        for ships in sides.values()
+        for s in ships
+        if s.design_id in game.ship_designs
+    }
+    for owner in sides:
+        player = game.get_player(owner)
+        if player:
+            player.known_enemy_designs |= design_ids
+
+
 def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
-    """Fight a battle between all hostile fleets at one location."""
+    """Fight a battle between all hostile fleets at one location.
+
+    Beams vs torpedoes: torpedoes alone fire during the opening standoff
+    rounds and split their damage half-vs-shields / half-straight-to-armor
+    at side-level accuracy (best torpedo base + own computers - enemy
+    jammers); beams join after the standoff and grind shields down first.
+    Shields fully regenerate after the battle; armor damage persists.
+    """
     x, y = cluster[0].x, cluster[0].y
 
     # Sides keyed by owner, in deterministic (owner id) order
@@ -77,28 +168,74 @@ def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
         sides.setdefault(fleet.owner_id, []).extend(fleet.ships)
     owner_ids = sorted(sides.keys())
 
-    for _ in range(rules.COMBAT_MAX_ROUNDS):
+    _register_battle_scans(game, sides)
+
+    # Per-battle shield state, reset (full) at the start of every battle
+    shields: Dict[int, int] = {}
+    for ships in sides.values():
+        for ship in ships:
+            design = _design(game, ship)
+            shields[ship.id] = design.shields if design else 0
+
+    variance = rules.COMBAT_DAMAGE_VARIANCE
+    for round_index in range(rules.COMBAT_MAX_ROUNDS):
         armed = [o for o in owner_ids if _side_attack(game, sides[o]) > 0]
         if len(armed) <= 1:
             break
+        beams_engaged = round_index >= rules.COMBAT_STANDOFF_ROUNDS
 
-        # Compute all damage pools first (simultaneous fire), then apply
-        variance = rules.COMBAT_DAMAGE_VARIANCE
-        volleys: List[Tuple[int, int]] = []  # (target_owner, damage)
+        # Compute all volleys first (simultaneous fire), then apply.
+        # Volley: (target_owner, beam_damage, torpedo_damage)
+        volleys: List[Tuple[int, int, int]] = []
         for owner in owner_ids:
-            attack = _side_attack(game, sides[owner])
-            if attack <= 0:
+            alive = _alive(game, sides[owner])
+            beam_attack = sum(
+                _design(game, s).beam_attack for s in alive if _design(game, s)
+            )
+            torpedo_attack = sum(
+                _design(game, s).torpedo_attack for s in alive if _design(game, s)
+            )
+            if beam_attack <= 0 and torpedo_attack <= 0:
                 continue
             # Target the opposing side with the highest remaining hp
-            enemies = [o for o in owner_ids if o != owner and _side_remaining_hp(game, sides[o]) > 0]
+            enemies = [
+                o
+                for o in owner_ids
+                if o != owner and _side_remaining_hp(game, sides[o], shields) > 0
+            ]
             if not enemies:
                 continue
-            target = max(enemies, key=lambda o: (_side_remaining_hp(game, sides[o]), o))
-            damage = int(attack * game.rng.uniform(1 - variance, 1 + variance))
-            volleys.append((target, damage))
+            target = max(
+                enemies, key=lambda o: (_side_remaining_hp(game, sides[o], shields), o)
+            )
 
-        for target, damage in volleys:
-            _apply_damage(game, sides[target], damage)
+            beam_damage = 0
+            if beams_engaged and beam_attack > 0:
+                beam_damage = int(
+                    beam_attack * game.rng.uniform(1 - variance, 1 + variance)
+                )
+            torpedo_damage = 0
+            if torpedo_attack > 0:
+                accuracy = _torpedo_accuracy(game, alive, _alive(game, sides[target]))
+                torpedo_damage = int(
+                    torpedo_attack
+                    * accuracy
+                    * game.rng.uniform(1 - variance, 1 + variance)
+                )
+            if beam_damage > 0 or torpedo_damage > 0:
+                volleys.append((target, beam_damage, torpedo_damage))
+
+        for target, beam_damage, torpedo_damage in volleys:
+            if torpedo_damage > 0:
+                # Torpedoes pierce: half straight to armor, the rest
+                # behaves like beam damage (shields absorb first)
+                pierce = int(torpedo_damage * rules.TORPEDO_PIERCE_FRACTION)
+                _apply_damage(
+                    game, sides[target], pierce, shields, pierce_shields=True
+                )
+                _apply_damage(game, sides[target], torpedo_damage - pierce, shields)
+            if beam_damage > 0:
+                _apply_damage(game, sides[target], beam_damage, shields)
 
     # Survivors: sides that still have armed ships
     armed_survivors = [o for o in owner_ids if _side_attack(game, sides[o]) > 0]
@@ -109,16 +246,16 @@ def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
             if owner == winner:
                 continue
             for ship in sides[owner]:
-                remaining = _ship_remaining_hp(game, ship)
+                remaining = _ship_armor_remaining(game, ship)
                 if remaining > 0:
                     ship.damage += remaining
 
     # Remove destroyed ships and empty fleets; tally losses for events
     losses: Dict[int, int] = {o: 0 for o in owner_ids}
     for fleet in cluster:
-        destroyed = [s for s in fleet.ships if _ship_remaining_hp(game, s) <= 0]
+        destroyed = [s for s in fleet.ships if _ship_armor_remaining(game, s) <= 0]
         losses[fleet.owner_id] += len(destroyed)
-        fleet.ships = [s for s in fleet.ships if _ship_remaining_hp(game, s) > 0]
+        fleet.ships = [s for s in fleet.ships if _ship_armor_remaining(game, s) > 0]
         if not fleet.ships:
             game.remove_fleet(fleet.id)
 

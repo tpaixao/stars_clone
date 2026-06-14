@@ -6,19 +6,24 @@ anywhere the JSON contract is available (in-process, over HTTP, etc.).
 It never imports the engine: the view/orders documents ARE the interface.
 
 Strategy outline:
+- designs its own ships from the hull/component catalogs (template
+  designer): greedy slot fill per role, staging a create_design order
+  whenever a strictly better warship/colonizer recipe unlocks
+- weapon-mix rule: torpedo recipes (plus Battle Computer) when known enemy
+  designs carry shields, beam recipes (plus Jammer) otherwise
 - scouts explore toward grid points not covered by known planets
 - planets queue mines -> factories -> colony ships / warships (+defenses
   once an enemy has been seen)
 - colony ships load colonists at home, fly to the best habitable planet,
   and colonize on arrival
-- research construction until the Colony Ship unlocks, then weapons
+- research construction until a colony design can exist, then weapons
 - enemy fleet near an owned planet -> nearest armed fleet responds
 """
 
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 MIN_COLONY_HAB = 20
 EXPLORE_GRID_SPACING = 60.0
@@ -39,8 +44,14 @@ def _designs_by_id(view: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
     return {d["id"]: d for d in view.get("ship_designs", [])}
 
 
+def _design_attack(design: Dict[str, Any]) -> int:
+    return design.get("beam_attack", 0) + design.get("torpedo_attack", 0)
+
+
 def _fleet_is_armed(fleet: Dict[str, Any], designs: Dict[int, Dict[str, Any]]) -> bool:
-    return any(designs.get(s["design_id"], {}).get("attack", 0) > 0 for s in fleet["ships"])
+    return any(
+        _design_attack(designs.get(s["design_id"], {})) > 0 for s in fleet["ships"]
+    )
 
 
 def _fleet_has_colonizer(fleet: Dict[str, Any], designs: Dict[int, Dict[str, Any]]) -> bool:
@@ -57,6 +68,223 @@ def _is_moving(fleet: Dict[str, Any]) -> bool:
 
 def _at(fleet: Dict[str, Any], planet: Dict[str, Any]) -> bool:
     return _dist(fleet["x"], fleet["y"], planet["x"], planet["y"]) <= 0.1
+
+
+# --- template designer ---
+
+DESIGN_CAP = 16  # mirrors the engine's rules.DESIGN_CAP
+COLONISTS_PER_KT = 100  # contract constant (1 kT cargo = 100 colonists)
+
+
+def _own_designs(view: Dict[str, Any]) -> List[Dict[str, Any]]:
+    pid = view["player_id"]
+    return [d for d in view.get("ship_designs", []) if d.get("owner_id") == pid]
+
+
+def _usable_designs(view: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Designs this player can actually queue (own + shared, tech met)."""
+    return [d for d in view.get("ship_designs", []) if d.get("available")]
+
+
+def _available_components(view: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [c for c in view.get("components", []) if c.get("available")]
+
+
+def _available_hulls(view: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [h for h in view.get("hulls", []) if h.get("available")]
+
+
+def _best_engine(comps: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    engines = [c for c in comps if c["slot"] == "engine"]
+    return min(engines, key=lambda c: (c["warp_efficiency"], c["id"]), default=None)
+
+
+def _enemy_designs_shielded(view: Dict[str, Any]) -> bool:
+    """Whether any known enemy design carries shields (weapon-mix rule)."""
+    pid = view["player_id"]
+    return any(
+        d.get("shields", 0) > 0
+        for d in view.get("ship_designs", [])
+        if d.get("owner_id") not in (None, pid)
+    )
+
+
+def _warship_recipe(
+    view: Dict[str, Any]
+) -> Optional[Tuple[Dict[str, Any], List[Optional[int]], int, bool]]:
+    """Greedy warship: biggest weapon hull, best weapon in every weapon slot,
+    best armor in defense/general, computer (torpedo) or jammer (beam) in
+    electronics. Returns (hull, slot_fills, est. attack, prefers_torpedo)."""
+    hulls = [h for h in _available_hulls(view) if "weapon" in h["slots"]]
+    comps = _available_components(view)
+    engine = _best_engine(comps)
+    weapons = [c for c in comps if c["slot"] == "weapon"]
+    if not hulls or engine is None or not weapons:
+        return None
+    hull = max(hulls, key=lambda h: (h["slots"].count("weapon"), h["id"]))
+
+    torpedoes = [c for c in weapons if c.get("kind") == "torpedo"]
+    beams = [c for c in weapons if c.get("kind") == "beam"]
+    prefer_torpedo = _enemy_designs_shielded(view) and bool(torpedoes)
+    pool = torpedoes if prefer_torpedo else (beams or weapons)
+    weapon = max(pool, key=lambda c: (c["attack"], -c["id"]))
+
+    armors = [c for c in comps if c["slot"] == "defense" and c.get("armor", 0) > 0]
+    armor = max(armors, key=lambda c: (c["armor"], -c["id"]), default=None)
+
+    electronics = [c for c in comps if c["slot"] == "electronics"]
+    computers = [c for c in electronics if c.get("computer_bonus", 0) > 0]
+    jammers = [c for c in electronics if c.get("jammer_penalty", 0) > 0]
+    scanners = [c for c in electronics if c.get("scanner_range", 0) > 0]
+    if prefer_torpedo and computers:
+        elec = max(computers, key=lambda c: (c["computer_bonus"], -c["id"]))
+    elif not prefer_torpedo and jammers:
+        elec = max(jammers, key=lambda c: (c["jammer_penalty"], -c["id"]))
+    else:
+        elec = max(scanners, key=lambda c: (c["scanner_range"], -c["id"]), default=None)
+
+    # Hulls without an electronics slot mount the computer/jammer in the
+    # first general slot instead (general accepts any non-engine component)
+    elec_in_general = (
+        elec is not None
+        and "electronics" not in hull["slots"]
+        and (elec.get("computer_bonus", 0) > 0 or elec.get("jammer_penalty", 0) > 0)
+    )
+
+    fills: List[Optional[int]] = []
+    attack = 0
+    for slot in hull["slots"]:
+        if slot == "engine":
+            fills.append(engine["id"])
+        elif slot == "weapon":
+            fills.append(weapon["id"])
+            attack += weapon["attack"]
+        elif slot == "defense":
+            fills.append(armor["id"] if armor else None)
+        elif slot == "electronics":
+            fills.append(elec["id"] if elec else None)
+        elif slot == "general":
+            if elec_in_general:
+                fills.append(elec["id"])
+                elec_in_general = False
+            else:
+                fills.append(armor["id"] if armor else None)
+        else:  # mechanical
+            fills.append(None)
+    return hull, fills, attack, prefer_torpedo
+
+
+def _colonizer_recipe(
+    view: Dict[str, Any]
+) -> Optional[Tuple[Dict[str, Any], List[Optional[int]], int]]:
+    """Greedy colonizer: a hull that can mount the Colonization Module,
+    cargo pods everywhere else. Returns (hull, slot_fills, cargo kT)."""
+    comps = _available_components(view)
+    engine = _best_engine(comps)
+    modules = [c for c in comps if c.get("is_colonizer")]
+    if engine is None or not modules:
+        return None
+    module = max(modules, key=lambda c: (c.get("cargo", 0), -c["id"]))
+    hulls = [
+        h
+        for h in _available_hulls(view)
+        if any(s in ("mechanical", "general") for s in h["slots"])
+    ]
+    if not hulls:
+        return None
+    # Prefer purpose-built colony hulls, then the roomiest mechanical layout
+    hull = max(
+        hulls,
+        key=lambda h: (
+            bool(h.get("requires_colonization_module")),
+            sum(1 for s in h["slots"] if s in ("mechanical", "general")),
+            -h["id"],
+        ),
+    )
+    pods = [
+        c
+        for c in comps
+        if c["slot"] == "mechanical" and c.get("cargo", 0) > 0 and not c.get("is_colonizer")
+    ]
+    pod = max(pods, key=lambda c: (c["cargo"], -c["id"]), default=None)
+
+    fills: List[Optional[int]] = []
+    cargo = 0
+    module_placed = False
+    for slot in hull["slots"]:
+        if slot == "engine":
+            fills.append(engine["id"])
+        elif slot in ("mechanical", "general"):
+            if not module_placed:
+                fills.append(module["id"])
+                cargo += module.get("cargo", 0)
+                module_placed = True
+            elif pod is not None:
+                fills.append(pod["id"])
+                cargo += pod["cargo"]
+            else:
+                fills.append(None)
+        else:
+            fills.append(None)
+    if not module_placed:
+        return None
+    return hull, fills, cargo
+
+
+def _plan_design_orders(view: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Stage create_design orders when a strictly better recipe exists.
+
+    "Strictly better" gates the churn: once the best recipe at the current
+    tech is created, the same recipe never gets re-staged, so the bot only
+    spends design slots when research actually unlocked something.
+    """
+    orders: List[Dict[str, Any]] = []
+    capacity = DESIGN_CAP - len(_own_designs(view))
+    usable = _usable_designs(view)
+
+    colonizer = _colonizer_recipe(view)
+    if colonizer is not None and capacity > 0:
+        hull, fills, cargo = colonizer
+        best_existing = max(
+            (d.get("cargo_capacity", 0) for d in usable if d.get("is_colonizer")),
+            default=-1,
+        )
+        if cargo > best_existing:
+            orders.append(
+                {
+                    "type": "create_design",
+                    "name": f"Colonizer C{cargo}",
+                    "hull_id": hull["id"],
+                    "slot_fills": fills,
+                }
+            )
+            capacity -= 1
+
+    warship = _warship_recipe(view)
+    if warship is not None and capacity > 0:
+        hull, fills, attack, prefer_torpedo = warship
+        # Compare against existing designs of the same weapon preference
+        rivals = [
+            d
+            for d in usable
+            if _design_attack(d) > 0
+            and (
+                d.get("torpedo_attack", 0) >= d.get("beam_attack", 0)
+                if prefer_torpedo
+                else d.get("beam_attack", 0) >= d.get("torpedo_attack", 0)
+            )
+        ]
+        best_existing = max((_design_attack(d) for d in rivals), default=0)
+        if attack > best_existing:
+            orders.append(
+                {
+                    "type": "create_design",
+                    "name": f"Warship W{attack}",
+                    "hull_id": hull["id"],
+                    "slot_fills": fills,
+                }
+            )
+    return orders
 
 
 def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
@@ -83,20 +311,26 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         key=lambda p: (-p.get("hab", 0), p["id"]),
     )
 
-    colony_design = next(
-        (d for d in view.get("ship_designs", []) if d.get("is_colonizer") and d.get("available")),
-        None,
+    # --- ship designs: stage upgrades, pick the best buildable per role ---
+    orders.extend(_plan_design_orders(view))
+
+    usable_designs = _usable_designs(view)
+    colony_design = max(
+        (d for d in usable_designs if d.get("is_colonizer")),
+        key=lambda d: (d.get("cargo_capacity", 0), d["id"]),
+        default=None,
     )
+    # Newest best warship (ties go to the most recently created design)
     warship_design = max(
-        (d for d in view.get("ship_designs", []) if d.get("attack", 0) > 0 and d.get("available")),
-        key=lambda d: d["attack"],
+        (d for d in usable_designs if _design_attack(d) > 0),
+        key=lambda d: (_design_attack(d), d["id"]),
         default=None,
     )
     scout_design = next(
         (
             d
-            for d in sorted(view.get("ship_designs", []), key=lambda d: d["id"])
-            if d.get("available") and d.get("attack", 0) == 0 and not d.get("is_colonizer")
+            for d in sorted(usable_designs, key=lambda d: d["id"])
+            if _design_attack(d) == 0 and not d.get("is_colonizer")
         ),
         None,
     )
@@ -163,21 +397,27 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                 )
         else:
             # Empty colony ship: load colonists at a populous owned planet
+            # (never more than the fleet's cargo holds)
+            capacity_colonists = sum(
+                designs.get(s["design_id"], {}).get("cargo_capacity", 0)
+                for s in fleet["ships"]
+            ) * COLONISTS_PER_KT
+            to_load = min(COLONISTS_TO_LOAD, capacity_colonists)
             source = next(
                 (
                     p
                     for p in my_planets
-                    if _at(fleet, p) and p["population"] >= MIN_HOME_POPULATION + COLONISTS_TO_LOAD
+                    if _at(fleet, p) and p["population"] >= MIN_HOME_POPULATION + to_load
                 ),
                 None,
             )
-            if source is not None:
+            if source is not None and to_load > 0:
                 orders.append(
                     {
                         "type": "transfer",
                         "fleet_id": fleet["id"],
                         "planet_id": source["id"],
-                        "colonists": COLONISTS_TO_LOAD,
+                        "colonists": to_load,
                     }
                 )
             elif not _is_moving(fleet) and my_planets:

@@ -108,6 +108,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/preview-design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Design */
+        post: operations["preview_design_api_games__game_id__preview_design_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/force-turn": {
         parameters: {
             query?: never;
@@ -141,6 +158,110 @@ export interface components {
             /** Planet Id */
             planet_id: number;
         };
+        /** ComponentView */
+        ComponentView: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "engine" | "weapon" | "defense" | "electronics" | "mechanical" | "general";
+            /** Cost Resources */
+            cost_resources: number;
+            /** Cost Ironium */
+            cost_ironium: number;
+            /** Cost Boranium */
+            cost_boranium: number;
+            /** Cost Germanium */
+            cost_germanium: number;
+            /** Tech Requirements */
+            tech_requirements: {
+                [key: string]: number;
+            };
+            /**
+             * Warp Efficiency
+             * @default 0
+             */
+            warp_efficiency: number;
+            /**
+             * Fuel Bonus
+             * @default 0
+             */
+            fuel_bonus: number;
+            /**
+             * Kind
+             * @default
+             * @enum {string}
+             */
+            kind: "" | "beam" | "torpedo";
+            /**
+             * Attack
+             * @default 0
+             */
+            attack: number;
+            /**
+             * Accuracy
+             * @default 0
+             */
+            accuracy: number;
+            /**
+             * Armor
+             * @default 0
+             */
+            armor: number;
+            /**
+             * Shield
+             * @default 0
+             */
+            shield: number;
+            /**
+             * Scanner Range
+             * @default 0
+             */
+            scanner_range: number;
+            /**
+             * Computer Bonus
+             * @default 0
+             */
+            computer_bonus: number;
+            /**
+             * Jammer Penalty
+             * @default 0
+             */
+            jammer_penalty: number;
+            /**
+             * Cargo
+             * @default 0
+             */
+            cargo: number;
+            /**
+             * Is Colonizer
+             * @default false
+             */
+            is_colonizer: boolean;
+            /** Available */
+            available: boolean;
+        };
+        /** CreateDesignOrderIn */
+        CreateDesignOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "create_design";
+            /** Name */
+            name: string;
+            /** Hull Id */
+            hull_id: number;
+            /**
+             * Slot Fills
+             * @default []
+             */
+            slot_fills: (number | null)[];
+        };
         /** CreateGameRequest */
         CreateGameRequest: {
             /** Name */
@@ -167,22 +288,148 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** DesignView */
-        DesignView: {
+        /** DeleteDesignOrderIn */
+        DeleteDesignOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "delete_design";
+            /** Design Id */
+            design_id: number;
+        };
+        /**
+         * DesignStats
+         * @description Compiled aggregate stats of a ship design (serializer design dict).
+         */
+        DesignStats: {
             /** Id */
             id: number;
             /** Name */
             name: string;
+            /** Owner Id */
+            owner_id?: number | null;
+            /** Hull Id */
+            hull_id?: number | null;
+            /**
+             * Slot Fills
+             * @default []
+             */
+            slot_fills: (number | null)[];
             /** Fuel Capacity */
             fuel_capacity: number;
             /** Scanner Range */
             scanner_range: number;
             /** Warp Efficiency */
             warp_efficiency: number;
-            /** Attack */
-            attack: number;
-            /** Hit Points */
-            hit_points: number;
+            /**
+             * Beam Attack
+             * @default 0
+             */
+            beam_attack: number;
+            /**
+             * Torpedo Attack
+             * @default 0
+             */
+            torpedo_attack: number;
+            /**
+             * Torpedo Accuracy
+             * @default 0
+             */
+            torpedo_accuracy: number;
+            /**
+             * Computer Bonus
+             * @default 0
+             */
+            computer_bonus: number;
+            /**
+             * Jammer Penalty
+             * @default 0
+             */
+            jammer_penalty: number;
+            /**
+             * Armor
+             * @default 0
+             */
+            armor: number;
+            /**
+             * Shields
+             * @default 0
+             */
+            shields: number;
+            /** Cargo Capacity */
+            cargo_capacity: number;
+            /** Is Colonizer */
+            is_colonizer: boolean;
+            /** Cost Resources */
+            cost_resources: number;
+            /** Cost Ironium */
+            cost_ironium: number;
+            /** Cost Boranium */
+            cost_boranium: number;
+            /** Cost Germanium */
+            cost_germanium: number;
+            /** Tech Requirements */
+            tech_requirements: {
+                [key: string]: number;
+            };
+        };
+        /** DesignView */
+        DesignView: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: number | null;
+            /** Hull Id */
+            hull_id?: number | null;
+            /**
+             * Slot Fills
+             * @default []
+             */
+            slot_fills: (number | null)[];
+            /** Fuel Capacity */
+            fuel_capacity: number;
+            /** Scanner Range */
+            scanner_range: number;
+            /** Warp Efficiency */
+            warp_efficiency: number;
+            /**
+             * Beam Attack
+             * @default 0
+             */
+            beam_attack: number;
+            /**
+             * Torpedo Attack
+             * @default 0
+             */
+            torpedo_attack: number;
+            /**
+             * Torpedo Accuracy
+             * @default 0
+             */
+            torpedo_accuracy: number;
+            /**
+             * Computer Bonus
+             * @default 0
+             */
+            computer_bonus: number;
+            /**
+             * Jammer Penalty
+             * @default 0
+             */
+            jammer_penalty: number;
+            /**
+             * Armor
+             * @default 0
+             */
+            armor: number;
+            /**
+             * Shields
+             * @default 0
+             */
+            shields: number;
             /** Cargo Capacity */
             cargo_capacity: number;
             /** Is Colonizer */
@@ -281,6 +528,37 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HullView */
+        HullView: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Base Armor */
+            base_armor: number;
+            /** Base Fuel */
+            base_fuel: number;
+            /** Base Scanner */
+            base_scanner: number;
+            /** Slots */
+            slots: ("engine" | "weapon" | "defense" | "electronics" | "mechanical" | "general")[];
+            /** Cost Resources */
+            cost_resources: number;
+            /** Cost Ironium */
+            cost_ironium: number;
+            /** Cost Boranium */
+            cost_boranium: number;
+            /** Cost Germanium */
+            cost_germanium: number;
+            /** Tech Requirements */
+            tech_requirements: {
+                [key: string]: number;
+            };
+            /** Requires Colonization Module */
+            requires_colonization_module: boolean;
+            /** Available */
+            available: boolean;
+        };
         /** JoinGameRequest */
         JoinGameRequest: {
             /** Name */
@@ -348,7 +626,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {
@@ -511,6 +789,16 @@ export interface components {
             research_per_turn: number;
             /** Ship Designs */
             ship_designs: components["schemas"]["DesignView"][];
+            /**
+             * Hulls
+             * @default []
+             */
+            hulls: components["schemas"]["HullView"][];
+            /**
+             * Components
+             * @default []
+             */
+            components: components["schemas"]["ComponentView"][];
             /** My Planets */
             my_planets: components["schemas"]["PlanetView"][];
             /** My Fleets */
@@ -532,6 +820,35 @@ export interface components {
             staged_orders?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * PreviewDesignRequest
+         * @description A prospective design to compile/validate against the player's tech.
+         */
+        PreviewDesignRequest: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Hull Id */
+            hull_id: number;
+            /**
+             * Slot Fills
+             * @default []
+             */
+            slot_fills: (number | null)[];
+        };
+        /** PreviewDesignResponse */
+        PreviewDesignResponse: {
+            /** Valid */
+            valid: boolean;
+            /**
+             * Errors
+             * @default []
+             */
+            errors: string[];
+            stats?: components["schemas"]["DesignStats"] | null;
         };
         /** ProductionItemModel */
         ProductionItemModel: {
@@ -973,6 +1290,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmitOrdersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_design_api_games__game_id__preview_design_post: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewDesignRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewDesignResponse"];
                 };
             };
             /** @description Validation Error */

@@ -375,6 +375,64 @@
     }
    }
   },
+  "/api/games/{game_id}/preview-design": {
+   "post": {
+    "summary": "Preview Design",
+    "operationId": "preview_design_api_games__game_id__preview_design_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PreviewDesignRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewDesignResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/games/{game_id}/force-turn": {
    "post": {
     "summary": "Force Turn",
@@ -448,6 +506,174 @@
     ],
     "title": "ColonizeOrderIn"
    },
+   "ComponentView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "slot": {
+      "type": "string",
+      "enum": [
+       "engine",
+       "weapon",
+       "defense",
+       "electronics",
+       "mechanical",
+       "general"
+      ],
+      "title": "Slot"
+     },
+     "cost_resources": {
+      "type": "integer",
+      "title": "Cost Resources"
+     },
+     "cost_ironium": {
+      "type": "integer",
+      "title": "Cost Ironium"
+     },
+     "cost_boranium": {
+      "type": "integer",
+      "title": "Cost Boranium"
+     },
+     "cost_germanium": {
+      "type": "integer",
+      "title": "Cost Germanium"
+     },
+     "tech_requirements": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Tech Requirements"
+     },
+     "warp_efficiency": {
+      "type": "number",
+      "title": "Warp Efficiency",
+      "default": 0.0
+     },
+     "fuel_bonus": {
+      "type": "integer",
+      "title": "Fuel Bonus",
+      "default": 0
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "",
+       "beam",
+       "torpedo"
+      ],
+      "title": "Kind",
+      "default": ""
+     },
+     "attack": {
+      "type": "integer",
+      "title": "Attack",
+      "default": 0
+     },
+     "accuracy": {
+      "type": "number",
+      "title": "Accuracy",
+      "default": 0.0
+     },
+     "armor": {
+      "type": "integer",
+      "title": "Armor",
+      "default": 0
+     },
+     "shield": {
+      "type": "integer",
+      "title": "Shield",
+      "default": 0
+     },
+     "scanner_range": {
+      "type": "number",
+      "title": "Scanner Range",
+      "default": 0.0
+     },
+     "computer_bonus": {
+      "type": "number",
+      "title": "Computer Bonus",
+      "default": 0.0
+     },
+     "jammer_penalty": {
+      "type": "number",
+      "title": "Jammer Penalty",
+      "default": 0.0
+     },
+     "cargo": {
+      "type": "integer",
+      "title": "Cargo",
+      "default": 0
+     },
+     "is_colonizer": {
+      "type": "boolean",
+      "title": "Is Colonizer",
+      "default": false
+     },
+     "available": {
+      "type": "boolean",
+      "title": "Available"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "slot",
+     "cost_resources",
+     "cost_ironium",
+     "cost_boranium",
+     "cost_germanium",
+     "tech_requirements",
+     "available"
+    ],
+    "title": "ComponentView"
+   },
+   "CreateDesignOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "create_design",
+      "title": "Type"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "hull_id": {
+      "type": "integer",
+      "title": "Hull Id"
+     },
+     "slot_fills": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Slot Fills",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "name",
+     "hull_id"
+    ],
+    "title": "CreateDesignOrderIn"
+   },
    "CreateGameRequest": {
     "properties": {
      "name": {
@@ -518,7 +744,26 @@
     ],
     "title": "CreateGameResponse"
    },
-   "DesignView": {
+   "DeleteDesignOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "delete_design",
+      "title": "Type"
+     },
+     "design_id": {
+      "type": "integer",
+      "title": "Design Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "design_id"
+    ],
+    "title": "DeleteDesignOrderIn"
+   },
+   "DesignStats": {
     "properties": {
      "id": {
       "type": "integer",
@@ -527,6 +772,43 @@
      "name": {
       "type": "string",
       "title": "Name"
+     },
+     "owner_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Id"
+     },
+     "hull_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hull Id"
+     },
+     "slot_fills": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Slot Fills",
+      "default": []
      },
      "fuel_capacity": {
       "type": "integer",
@@ -540,13 +822,184 @@
       "type": "number",
       "title": "Warp Efficiency"
      },
-     "attack": {
+     "beam_attack": {
       "type": "integer",
-      "title": "Attack"
+      "title": "Beam Attack",
+      "default": 0
      },
-     "hit_points": {
+     "torpedo_attack": {
       "type": "integer",
-      "title": "Hit Points"
+      "title": "Torpedo Attack",
+      "default": 0
+     },
+     "torpedo_accuracy": {
+      "type": "number",
+      "title": "Torpedo Accuracy",
+      "default": 0.0
+     },
+     "computer_bonus": {
+      "type": "number",
+      "title": "Computer Bonus",
+      "default": 0.0
+     },
+     "jammer_penalty": {
+      "type": "number",
+      "title": "Jammer Penalty",
+      "default": 0.0
+     },
+     "armor": {
+      "type": "integer",
+      "title": "Armor",
+      "default": 0
+     },
+     "shields": {
+      "type": "integer",
+      "title": "Shields",
+      "default": 0
+     },
+     "cargo_capacity": {
+      "type": "integer",
+      "title": "Cargo Capacity"
+     },
+     "is_colonizer": {
+      "type": "boolean",
+      "title": "Is Colonizer"
+     },
+     "cost_resources": {
+      "type": "integer",
+      "title": "Cost Resources"
+     },
+     "cost_ironium": {
+      "type": "integer",
+      "title": "Cost Ironium"
+     },
+     "cost_boranium": {
+      "type": "integer",
+      "title": "Cost Boranium"
+     },
+     "cost_germanium": {
+      "type": "integer",
+      "title": "Cost Germanium"
+     },
+     "tech_requirements": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Tech Requirements"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "fuel_capacity",
+     "scanner_range",
+     "warp_efficiency",
+     "cargo_capacity",
+     "is_colonizer",
+     "cost_resources",
+     "cost_ironium",
+     "cost_boranium",
+     "cost_germanium",
+     "tech_requirements"
+    ],
+    "title": "DesignStats",
+    "description": "Compiled aggregate stats of a ship design (serializer design dict)."
+   },
+   "DesignView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "owner_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Id"
+     },
+     "hull_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hull Id"
+     },
+     "slot_fills": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Slot Fills",
+      "default": []
+     },
+     "fuel_capacity": {
+      "type": "integer",
+      "title": "Fuel Capacity"
+     },
+     "scanner_range": {
+      "type": "number",
+      "title": "Scanner Range"
+     },
+     "warp_efficiency": {
+      "type": "number",
+      "title": "Warp Efficiency"
+     },
+     "beam_attack": {
+      "type": "integer",
+      "title": "Beam Attack",
+      "default": 0
+     },
+     "torpedo_attack": {
+      "type": "integer",
+      "title": "Torpedo Attack",
+      "default": 0
+     },
+     "torpedo_accuracy": {
+      "type": "number",
+      "title": "Torpedo Accuracy",
+      "default": 0.0
+     },
+     "computer_bonus": {
+      "type": "number",
+      "title": "Computer Bonus",
+      "default": 0.0
+     },
+     "jammer_penalty": {
+      "type": "number",
+      "title": "Jammer Penalty",
+      "default": 0.0
+     },
+     "armor": {
+      "type": "integer",
+      "title": "Armor",
+      "default": 0
+     },
+     "shields": {
+      "type": "integer",
+      "title": "Shields",
+      "default": 0
      },
      "cargo_capacity": {
       "type": "integer",
@@ -591,8 +1044,6 @@
      "fuel_capacity",
      "scanner_range",
      "warp_efficiency",
-     "attack",
-     "hit_points",
      "cargo_capacity",
      "is_colonizer",
      "cost_resources",
@@ -833,6 +1284,93 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "HullView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "base_armor": {
+      "type": "integer",
+      "title": "Base Armor"
+     },
+     "base_fuel": {
+      "type": "integer",
+      "title": "Base Fuel"
+     },
+     "base_scanner": {
+      "type": "number",
+      "title": "Base Scanner"
+     },
+     "slots": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "engine",
+        "weapon",
+        "defense",
+        "electronics",
+        "mechanical",
+        "general"
+       ]
+      },
+      "type": "array",
+      "title": "Slots"
+     },
+     "cost_resources": {
+      "type": "integer",
+      "title": "Cost Resources"
+     },
+     "cost_ironium": {
+      "type": "integer",
+      "title": "Cost Ironium"
+     },
+     "cost_boranium": {
+      "type": "integer",
+      "title": "Cost Boranium"
+     },
+     "cost_germanium": {
+      "type": "integer",
+      "title": "Cost Germanium"
+     },
+     "tech_requirements": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Tech Requirements"
+     },
+     "requires_colonization_module": {
+      "type": "boolean",
+      "title": "Requires Colonization Module"
+     },
+     "available": {
+      "type": "boolean",
+      "title": "Available"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "base_armor",
+     "base_fuel",
+     "base_scanner",
+     "slots",
+     "cost_resources",
+     "cost_ironium",
+     "cost_boranium",
+     "cost_germanium",
+     "tech_requirements",
+     "requires_colonization_module",
+     "available"
+    ],
+    "title": "HullView"
+   },
    "JoinGameRequest": {
     "properties": {
      "name": {
@@ -987,12 +1525,20 @@
         },
         {
          "$ref": "#/components/schemas/ResearchOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/CreateDesignOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/DeleteDesignOrderIn"
         }
        ],
        "discriminator": {
         "propertyName": "type",
         "mapping": {
          "colonize": "#/components/schemas/ColonizeOrderIn",
+         "create_design": "#/components/schemas/CreateDesignOrderIn",
+         "delete_design": "#/components/schemas/DeleteDesignOrderIn",
          "merge": "#/components/schemas/MergeOrderIn",
          "move": "#/components/schemas/MoveOrderIn",
          "production": "#/components/schemas/ProductionOrderIn",
@@ -1296,6 +1842,22 @@
       "type": "array",
       "title": "Ship Designs"
      },
+     "hulls": {
+      "items": {
+       "$ref": "#/components/schemas/HullView"
+      },
+      "type": "array",
+      "title": "Hulls",
+      "default": []
+     },
+     "components": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentView"
+      },
+      "type": "array",
+      "title": "Components",
+      "default": []
+     },
      "my_planets": {
       "items": {
        "$ref": "#/components/schemas/PlanetView"
@@ -1385,6 +1947,71 @@
     ],
     "title": "PlayerViewResponse",
     "description": "A player's fog-filtered view \u2014 THE client contract."
+   },
+   "PreviewDesignRequest": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": ""
+     },
+     "hull_id": {
+      "type": "integer",
+      "title": "Hull Id"
+     },
+     "slot_fills": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Slot Fills",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "hull_id"
+    ],
+    "title": "PreviewDesignRequest",
+    "description": "A prospective design to compile/validate against the player's tech."
+   },
+   "PreviewDesignResponse": {
+    "properties": {
+     "valid": {
+      "type": "boolean",
+      "title": "Valid"
+     },
+     "errors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Errors",
+      "default": []
+     },
+     "stats": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DesignStats"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "valid"
+    ],
+    "title": "PreviewDesignResponse"
    },
    "ProductionItemModel": {
     "properties": {

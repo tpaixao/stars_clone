@@ -2,7 +2,7 @@
 
 
 from stars.models.galaxy import Galaxy, Planet
-from stars.models.fleet import Fleet, Ship
+from stars.models.fleet import Fleet, Ship, ShipDesign
 from stars.models.player import Player, Race
 from stars.models.orders import MoveOrder, SplitFleetOrder, MergeFleetOrder
 
@@ -77,12 +77,21 @@ class TestFleet:
         assert fleet.is_moving()
 
     def test_fuel_cost(self):
-        """Test fuel cost calculation."""
-        fleet = Fleet(id=1, name="Test", owner_id=1, x=0, y=0)
+        """Test fuel cost calculation (worst warp efficiency in the fleet)."""
+        designs = {
+            1: ShipDesign(id=1, name="Efficient", warp_efficiency=0.5),
+            2: ShipDesign(id=2, name="Thirsty", warp_efficiency=1.0),
+        }
+        fleet = Fleet(
+            id=1, name="Test", owner_id=1, x=0, y=0,
+            ships=[Ship(id=1, design_id=1)],
+        )
 
-        # Fuel = distance * warp^2 / 10
-        assert fleet.get_fuel_cost(10, 1) == 1  # 10 * 1 / 10
-        assert fleet.get_fuel_cost(10, 6) == 36  # 10 * 36 / 10
+        # Fuel = distance * warp^2 / 10 * efficiency
+        assert fleet.get_fuel_cost(10, 6, designs) == 18  # 10 * 36 / 10 * 0.5
+        # Adding a thirstier ship drags the whole fleet to its efficiency
+        fleet.ships.append(Ship(id=2, design_id=2))
+        assert fleet.get_fuel_cost(10, 6, designs) == 36  # 10 * 36 / 10 * 1.0
 
     def test_consume_fuel(self):
         """Test fuel consumption across ships."""

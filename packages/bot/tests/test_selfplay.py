@@ -19,6 +19,20 @@ class TestSelfPlay:
             any(level > 0 for level in p.tech_levels.values()) for p in game.players
         )
 
+    def test_bots_design_their_own_ships(self):
+        game = play(num_players=2, seed=42, max_turns=60, verbose=False)
+
+        # Beyond the shared starter, every design in play was bot-created
+        created = [d for d in game.ship_designs.values() if d.owner_id is not None]
+        assert created, "bots never staged a create_design order"
+        assert any(d.is_colonizer for d in created)
+
+    def test_finishes_a_game(self):
+        # Seed-pinned gate: bot wars must be able to actually end a game.
+        # (Not every seed finishes inside 150 turns; this one does.)
+        game = play(num_players=2, seed=7, max_turns=150, verbose=False)
+        assert game.status == "finished"
+
     def test_selfplay_is_deterministic(self):
         from stars.io.serializer import Serializer
 

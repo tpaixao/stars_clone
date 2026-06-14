@@ -81,6 +81,23 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             game_id, identity["player_id"], body.model_dump()
         )
 
+    @app.post(
+        "/api/games/{game_id}/preview-design",
+        response_model=schemas.PreviewDesignResponse,
+    )
+    def preview_design(
+        game_id: str,
+        body: schemas.PreviewDesignRequest,
+        identity: dict = Depends(auth),
+    ):
+        return service.preview_design(
+            game_id,
+            identity["player_id"],
+            name=body.name,
+            hull_id=body.hull_id,
+            slot_fills=body.slot_fills,
+        )
+
     @app.post("/api/games/{game_id}/force-turn")
     def force_turn(game_id: str, identity: dict = Depends(auth)):
         if not identity["is_creator"]:

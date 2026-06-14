@@ -13,6 +13,7 @@ import threading
 import uuid
 from typing import Any, Dict, List, Optional
 
+from stars.engine import shipyard
 from stars.engine.game import GameState, create_new_game
 from stars.engine.scanner import Scanner
 from stars.engine.turn import TurnProcessor, TurnResult
@@ -239,6 +240,48 @@ class GameService:
             return repository.get_orders(conn, game_id, row["current_turn"], player_id)
         finally:
             conn.close()
+
+    def preview_design(
+        self,
+        game_id: str,
+        player_id: int,
+        name: str,
+        hull_id: int,
+        slot_fills: List[Optional[int]],
+    ) -> Dict[str, Any]:
+        """Compile + validate a prospective design against the player's tech.
+
+        The single source of truth for design math: clients render the
+        result verbatim instead of re-implementing compile_design.
+        """
+        conn = connect(self.db_path)
+        try:
+            game_row = repository.get_game(conn, game_id)
+            if game_row is None:
+                raise ServiceError("Game not found", 404)
+            state = repository.load_state(conn, game_id, game_row["current_turn"])
+            game = self._serializer.dict_to_game(state)
+        finally:
+            conn.close()
+
+        player = game.get_player(player_id)
+        if player is None:
+            raise ServiceError("Player not in game", 404)
+
+        errors = shipyard.validate_design(
+            player, name, hull_id, slot_fills, game.ship_designs
+        )
+        stats = None
+        hull = shipyard.HULLS.get(hull_id)
+        compilable = (
+            hull is not None
+            and len(slot_fills) == len(hull.slots)
+            and all(f is None or f in shipyard.COMPONENTS for f in slot_fills)
+        )
+        if compilable:
+            design = shipyard.compile_design(name or "Preview", hull, slot_fills)
+            stats = self._serializer.design_to_dict(design)
+        return {"valid": not errors, "errors": errors, "stats": stats}
 
     # --- order submission & turn processing ---
 

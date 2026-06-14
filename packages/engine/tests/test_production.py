@@ -1,6 +1,6 @@
 """Tests for production queues and research."""
 
-from stars.engine import designs
+from stars.engine import shipyard
 from stars.engine.economy import process_production
 from stars.engine.game import create_new_game
 from stars.engine.research import apply_research, cost_for_level
@@ -55,11 +55,12 @@ class TestProductionQueue:
 
     def test_ship_built_spawns_fleet(self):
         game, alice, home = make_game()
+        starter = game.ship_designs[1]  # shared Pathfinder
         fleet_count = len(game.fleets)
         home.production_queue = [
-            ProductionItem(item_type="ship", design_id=designs.SCOUT.id, quantity=1)
+            ProductionItem(item_type="ship", design_id=starter.id, quantity=1)
         ]
-        process_production(game, home, available=designs.SCOUT.cost_resources)
+        process_production(game, home, available=starter.cost_resources)
         assert len(game.fleets) == fleet_count + 1
         new_fleet = game.fleets[-1]
         assert new_fleet.owner_id == alice.id
@@ -102,20 +103,48 @@ class TestProductionOrders:
 
     def test_ship_requires_tech(self):
         game, alice, home = make_game()
+        # A cruiser design Alice owns but lacks the tech to build
+        cruiser = shipyard.compile_design(
+            "Big Stick",
+            shipyard.HULLS[6],
+            [1, 1, 5, 5, 5, 5, 10, 10, 10, None, None],
+            design_id=game.allocate_design_id(),
+            owner_id=alice.id,
+        )
+        game.ship_designs[cruiser.id] = cruiser
         processor = TurnProcessor(game)
         order = SetProductionOrder(
             planet_id=home.id,
-            items=[
-                ProductionItem(
-                    item_type="ship", design_id=designs.CRUISER.id, quantity=1
-                )
-            ],
+            items=[ProductionItem(item_type="ship", design_id=cruiser.id, quantity=1)],
         )
         result = processor.process_orders(
             PlayerOrders(player_id=alice.id, turn=1, orders=[order])
         )
         assert not result.order_results[0].success
-        assert "Tech requirements" in result.order_results[0].message
+        assert "Cannot build" in result.order_results[0].message
+
+    def test_ship_requires_ownership(self):
+        game, alice, home = make_game()
+        bob = game.players[1]
+        # A design Bob owns; Alice has the tech but not the blueprints
+        frigate = shipyard.compile_design(
+            "Bob's Frigate",
+            shipyard.HULLS[4],
+            [1, 5, 5, 10, None],
+            design_id=game.allocate_design_id(),
+            owner_id=bob.id,
+        )
+        game.ship_designs[frigate.id] = frigate
+        alice.tech_levels["weapons"] = 2
+        processor = TurnProcessor(game)
+        order = SetProductionOrder(
+            planet_id=home.id,
+            items=[ProductionItem(item_type="ship", design_id=frigate.id, quantity=1)],
+        )
+        result = processor.process_orders(
+            PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+        )
+        assert not result.order_results[0].success
 
 
 class TestResearch:

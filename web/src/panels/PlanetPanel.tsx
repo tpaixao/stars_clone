@@ -150,7 +150,11 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
           </div>
           <div className="button-row wrap">
             {buildableShips.map((d) => (
-              <button key={d.id} onClick={() => addItem("ship", d.id)}>
+              <button
+                key={d.id}
+                title={`${d.cost_resources} res · ${d.cost_ironium} Fe · ${d.cost_boranium} Bo · ${d.cost_germanium} Ge`}
+                onClick={() => addItem("ship", d.id)}
+              >
                 + {d.name}
               </button>
             ))}

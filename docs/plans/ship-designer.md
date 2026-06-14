@@ -1,6 +1,11 @@
 # Plan: User-Designed Ships (Hulls + Components)
 
-Status: planned, not started. Sized like milestone M2 (one solid milestone).
+Status: **implemented** (D1–D6, 2026-06-13). Deviations from the plan as
+written: torpedo attack tuned down in the D6 balance pass (Beta 18→15,
+Delta 30→25 — at the planned values a pure-torpedo fleet won ~100% of
+equal-cost mirror matches); the legacy `attack`/`hit_points` fields were
+retired from views at D1 already (kept as derived model properties and as
+serializer read-fallbacks for old saves).
 
 ## Context
 

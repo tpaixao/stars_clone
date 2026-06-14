@@ -43,8 +43,8 @@ class Player:
     # Known object IDs (fog of war)
     known_planets: Set[int] = field(default_factory=set)
     known_fleets: Set[int] = field(default_factory=set)
-    # Ship designs
-    ship_designs: Dict[int, str] = field(default_factory=dict)  # id -> name
+    # Enemy design ids whose full stats were revealed by meeting them in battle
+    known_enemy_designs: Set[int] = field(default_factory=set)
     # Research
     tech_levels: Dict[str, int] = field(default_factory=default_tech_levels)
     research_field: str = "construction"

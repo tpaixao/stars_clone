@@ -8,17 +8,29 @@ from typing import Optional, List, Dict
 
 @dataclass
 class ShipDesign:
-    """A ship design template."""
+    """A compiled ship design: aggregate stats over a hull + slot fills.
+
+    Designs are immutable once created. ``owner_id`` None means a shared
+    starter design every player may build. ``hull_id``/``slot_fills`` record
+    the recipe; all game systems read only the compiled aggregates below.
+    """
 
     id: int
     name: str
-    # Simplified stats for MVP
+    owner_id: Optional[int] = None  # None = shared/starter design
+    hull_id: Optional[int] = None
+    slot_fills: List[Optional[int]] = field(default_factory=list)  # component id per slot
     fuel_capacity: int = 100
     scanner_range: float = 50.0  # Light-years
-    warp_efficiency: float = 1.0  # Fuel per LY at warp 1
-    # Combat
-    attack: int = 0
-    hit_points: int = 20
+    warp_efficiency: float = 1.0  # fuel cost multiplier (lower = better)
+    # Combat aggregates
+    beam_attack: int = 0
+    torpedo_attack: int = 0
+    torpedo_accuracy: float = 0.0  # best fitted torpedo's base accuracy
+    computer_bonus: float = 0.0  # best fitted battle computer
+    jammer_penalty: float = 0.0  # best fitted jammer
+    armor: int = 20  # permanent hit points (damage persists)
+    shields: int = 0  # absorbed first, fully regenerate between battles
     # Cargo (kT; colonists count against this via COLONISTS_PER_KT)
     cargo_capacity: int = 0
     is_colonizer: bool = False
@@ -29,6 +41,16 @@ class ShipDesign:
     cost_germanium: int = 0
     # Tech levels required to build, e.g. {"weapons": 2}
     tech_requirements: Dict[str, int] = field(default_factory=dict)
+
+    @property
+    def attack(self) -> int:
+        """Total attack across weapon kinds (bombardment, "is armed" checks)."""
+        return self.beam_attack + self.torpedo_attack
+
+    @property
+    def hit_points(self) -> int:
+        """Total damage capacity at the start of a battle."""
+        return self.armor + self.shields
 
 
 @dataclass
@@ -70,15 +92,25 @@ class Fleet:
         """Check if fleet has a destination."""
         return self.destination_x is not None and self.destination_y is not None
 
-    def get_fuel_cost(self, distance: float, warp: int) -> int:
+    def get_fuel_cost(
+        self, distance: float, warp: int, designs: Dict[int, ShipDesign]
+    ) -> int:
         """Calculate fuel cost for traveling a distance at given warp.
 
-        Simplified formula: fuel = distance * warp^2 / 10
-        Higher warp speeds are less fuel efficient.
+        fuel = distance * warp^2 / 10 * efficiency, using the WORST
+        (highest) warp efficiency among the fleet's ships — the fleet is
+        only as economical as its thirstiest engine.
         """
         if warp <= 0:
             return 0
-        return int(distance * (warp ** 2) / 10)
+        efficiency = max(
+            (
+                designs.get(s.design_id, ShipDesign(0, "default")).warp_efficiency
+                for s in self.ships
+            ),
+            default=1.0,
+        )
+        return int(distance * (warp ** 2) / 10 * efficiency)
 
     def get_total_fuel(self) -> int:
         """Get total fuel across all ships."""

@@ -7,11 +7,19 @@ def make_design(id, name, **kwargs):
     d = {
         "id": id,
         "name": name,
+        "owner_id": None,
+        "hull_id": None,
+        "slot_fills": [],
         "fuel_capacity": 100,
         "scanner_range": 50.0,
         "warp_efficiency": 1.0,
-        "attack": 0,
-        "hit_points": 20,
+        "beam_attack": 0,
+        "torpedo_attack": 0,
+        "torpedo_accuracy": 0.0,
+        "computer_bonus": 0.0,
+        "jammer_penalty": 0.0,
+        "armor": 20,
+        "shields": 0,
         "cargo_capacity": 0,
         "is_colonizer": False,
         "cost_resources": 20,
@@ -28,7 +36,91 @@ def make_design(id, name, **kwargs):
 DESIGNS = [
     make_design(1, "Scout"),
     make_design(2, "Colony Ship", is_colonizer=True, cargo_capacity=250),
-    make_design(4, "Frigate", attack=10, hit_points=80),
+    make_design(4, "Frigate", beam_attack=10, armor=80),
+]
+
+
+def make_hull(id, name, slots, available=True, **kwargs):
+    h = {
+        "id": id,
+        "name": name,
+        "base_armor": 10,
+        "base_fuel": 100,
+        "base_scanner": 25.0,
+        "slots": slots,
+        "cost_resources": 10,
+        "cost_ironium": 5,
+        "cost_boranium": 2,
+        "cost_germanium": 2,
+        "tech_requirements": {},
+        "requires_colonization_module": False,
+        "available": available,
+    }
+    h.update(kwargs)
+    return h
+
+
+def make_component(id, name, slot, available=True, **kwargs):
+    c = {
+        "id": id,
+        "name": name,
+        "slot": slot,
+        "cost_resources": 5,
+        "cost_ironium": 2,
+        "cost_boranium": 0,
+        "cost_germanium": 1,
+        "tech_requirements": {},
+        "warp_efficiency": 0.0,
+        "fuel_bonus": 0,
+        "kind": "",
+        "attack": 0,
+        "accuracy": 0.0,
+        "armor": 0,
+        "shield": 0,
+        "scanner_range": 0.0,
+        "computer_bonus": 0.0,
+        "jammer_penalty": 0.0,
+        "cargo": 0,
+        "is_colonizer": False,
+        "available": available,
+    }
+    c.update(kwargs)
+    return c
+
+
+HULLS = [
+    make_hull(1, "Scout", ["engine", "electronics", "general"]),
+    make_hull(
+        2,
+        "Colony",
+        ["engine", "mechanical", "general"],
+        requires_colonization_module=True,
+    ),
+    make_hull(4, "Frigate", ["engine", "weapon", "weapon", "defense", "general"]),
+    make_hull(
+        6,
+        "Cruiser",
+        [
+            "engine", "engine",
+            "weapon", "weapon", "weapon", "weapon",
+            "defense", "defense", "defense",
+            "electronics", "general",
+        ],
+        available=False,
+    ),
+]
+
+COMPONENTS = [
+    make_component(1, "Engine", "engine", warp_efficiency=1.0),
+    make_component(5, "Laser", "weapon", kind="beam", attack=5),
+    make_component(6, "X-Ray Laser", "weapon", kind="beam", attack=10),
+    make_component(8, "Delta Torpedo", "weapon", kind="torpedo", attack=30, accuracy=0.75),
+    make_component(10, "Tritanium Armor", "defense", armor=15),
+    make_component(16, "Bat Scanner", "electronics", scanner_range=30.0),
+    make_component(18, "Battle Computer", "electronics", computer_bonus=0.15),
+    make_component(20, "Jammer 20", "electronics", jammer_penalty=0.15),
+    make_component(22, "Cargo Pod", "mechanical", cargo=70),
+    make_component(25, "Colonization Module", "mechanical", cargo=50, is_colonizer=True),
 ]
 
 
@@ -108,6 +200,8 @@ def make_view(**kwargs):
         "research_budget_pct": 15,
         "research_progress": {"weapons": 0, "propulsion": 0, "construction": 0, "electronics": 0},
         "ship_designs": DESIGNS,
+        "hulls": [],
+        "components": [],
         "my_planets": [],
         "my_fleets": [],
         "scanned_planets": [],
@@ -237,6 +331,113 @@ class TestResearchAndThreat:
         doc = compute_orders(view)
         moves = [o for o in orders_of_type(doc, "move") if o["fleet_id"] == 2]
         assert moves and moves[0]["destination_x"] == 50
+
+
+class TestTemplateDesigner:
+    def test_creates_colonizer_when_module_unlocks(self):
+        view = make_view(
+            ship_designs=[make_design(1, "Scout")],  # no colonizer exists
+            hulls=HULLS,
+            components=COMPONENTS,
+        )
+        doc = compute_orders(view)
+        creates = orders_of_type(doc, "create_design")
+        colonizers = [
+            c for c in creates if 25 in c["slot_fills"]
+        ]
+        assert len(colonizers) == 1
+        assert colonizers[0]["hull_id"] == 2  # Colony hull
+
+    def test_no_colonizer_churn_when_equal_design_exists(self):
+        # Existing colonizer already matches the best recipe (50+70 kT)
+        view = make_view(
+            ship_designs=[
+                make_design(1, "Scout"),
+                make_design(2, "Colonizer", owner_id=1, is_colonizer=True, cargo_capacity=120),
+            ],
+            hulls=HULLS,
+            components=COMPONENTS,
+        )
+        doc = compute_orders(view)
+        creates = orders_of_type(doc, "create_design")
+        assert not any(25 in c["slot_fills"] for c in creates)
+
+    def test_high_tech_yields_cruiser_hull_warship(self):
+        hulls = [dict(h, available=True) for h in HULLS]  # weap 7 / constr 6
+        view = make_view(
+            tech_levels={"weapons": 7, "propulsion": 0, "construction": 6, "electronics": 0},
+            hulls=hulls,
+            components=COMPONENTS,
+        )
+        doc = compute_orders(view)
+        warships = [
+            c
+            for c in orders_of_type(doc, "create_design")
+            if any(f in (5, 6, 8) for f in c["slot_fills"] if f is not None)
+        ]
+        assert len(warships) == 1
+        assert warships[0]["hull_id"] == 6  # Cruiser: most weapon slots
+
+    def test_prefers_torpedoes_against_shielded_enemies(self):
+        enemy_design = make_design(
+            9, "Shield Wall", owner_id=2, shields=60, beam_attack=20, available=False
+        )
+        view = make_view(
+            ship_designs=[make_design(1, "Scout"), enemy_design],
+            hulls=HULLS,
+            components=COMPONENTS,
+        )
+        doc = compute_orders(view)
+        warships = [
+            c
+            for c in orders_of_type(doc, "create_design")
+            if 8 in c["slot_fills"]  # Delta Torpedo
+        ]
+        assert len(warships) == 1
+        # Battle Computer paired with the torpedo recipe
+        assert 18 in warships[0]["slot_fills"]
+
+    def test_prefers_beams_and_jammer_otherwise(self):
+        view = make_view(
+            ship_designs=[make_design(1, "Scout")],
+            hulls=HULLS,
+            components=COMPONENTS,
+        )
+        doc = compute_orders(view)
+        warships = [
+            c
+            for c in orders_of_type(doc, "create_design")
+            if any(f in (5, 6) for f in c["slot_fills"] if f is not None)
+        ]
+        assert len(warships) == 1
+        fills = warships[0]["slot_fills"]
+        assert 8 not in fills  # no torpedoes
+        assert 20 in fills  # Jammer paired with the beam recipe
+
+    def test_respects_design_cap(self):
+        own = [
+            make_design(10 + i, f"D{i}", owner_id=1) for i in range(16)
+        ]
+        view = make_view(
+            ship_designs=[make_design(1, "Scout")] + own,
+            hulls=HULLS,
+            components=COMPONENTS,
+        )
+        doc = compute_orders(view)
+        assert orders_of_type(doc, "create_design") == []
+
+    def test_loads_only_what_fits(self):
+        # 120 kT colonizer -> 12,000 colonists, not the default 25,000
+        small = make_design(3, "Small Colonizer", is_colonizer=True, cargo_capacity=120)
+        home = make_planet(1, x=50, y=50, owner_id=1, population=250_000)
+        view = make_view(
+            ship_designs=[make_design(1, "Scout"), small],
+            my_planets=[home],
+            my_fleets=[make_fleet(1, design_id=3, x=50, y=50, colonists=0)],
+        )
+        doc = compute_orders(view)
+        transfers = orders_of_type(doc, "transfer")
+        assert transfers and transfers[0]["colonists"] == 12_000
 
 
 class TestDeterminism:

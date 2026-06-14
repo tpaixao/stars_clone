@@ -7,6 +7,10 @@ export type PlayerView = components["schemas"]["PlayerViewResponse"];
 export type PlanetView = components["schemas"]["PlanetView"];
 export type FleetView = components["schemas"]["FleetView"];
 export type DesignView = components["schemas"]["DesignView"];
+export type DesignStats = components["schemas"]["DesignStats"];
+export type HullView = components["schemas"]["HullView"];
+export type ComponentView = components["schemas"]["ComponentView"];
+export type PreviewDesignResponse = components["schemas"]["PreviewDesignResponse"];
 export type EventView = components["schemas"]["EventView"];
 export type GameMeta = components["schemas"]["GameMeta"];
 export type GameListEntry = components["schemas"]["GameListEntry"];
@@ -107,6 +111,16 @@ export const api = {
     request<{ turn_processed: boolean }>(
       `/api/games/${s.gameId}/force-turn`,
       { method: "POST" },
+      s.token,
+    ),
+
+  previewDesign: (
+    s: Session,
+    body: { name: string; hull_id: number; slot_fills: (number | null)[] },
+  ) =>
+    request<PreviewDesignResponse>(
+      `/api/games/${s.gameId}/preview-design`,
+      { method: "POST", body: JSON.stringify(body) },
       s.token,
     ),
 };
