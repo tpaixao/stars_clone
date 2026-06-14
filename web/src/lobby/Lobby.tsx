@@ -67,6 +67,21 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
     }
   };
 
+  const deleteGame = async (gameId: string, gameName: string) => {
+    if (!window.confirm(`Delete "${gameName}"? This permanently removes the game and cannot be undone.`))
+      return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteGame(gameId);
+      refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="lobby">
       <h1>Stars! Remake</h1>
@@ -122,11 +137,21 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
                 <strong>{g.name}</strong> — {g.status}, turn {g.current_turn},{" "}
                 {g.open_slots} open slot{g.open_slots === 1 ? "" : "s"}
               </span>
-              {g.status === "lobby" && g.open_slots > 0 && (
-                <button disabled={busy} onClick={() => joinGame(g.game_id)}>
-                  Join
+              <span className="game-actions">
+                {g.status === "lobby" && g.open_slots > 0 && (
+                  <button disabled={busy} onClick={() => joinGame(g.game_id)}>
+                    Join
+                  </button>
+                )}
+                <button
+                  className="danger"
+                  disabled={busy}
+                  title="Delete this game permanently"
+                  onClick={() => deleteGame(g.game_id, g.name)}
+                >
+                  Delete
                 </button>
-              )}
+              </span>
             </li>
           ))}
         </ul>

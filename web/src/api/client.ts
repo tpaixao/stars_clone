@@ -94,6 +94,11 @@ export const api = {
 
   gameMeta: (gameId: string) => request<GameMeta>(`/api/games/${gameId}`),
 
+  deleteGame: (gameId: string) =>
+    request<{ deleted: boolean; game_id: string }>(`/api/games/${gameId}`, {
+      method: "DELETE",
+    }),
+
   view: (s: Session) =>
     request<PlayerView>(`/api/games/${s.gameId}/view`, {}, s.token),
 

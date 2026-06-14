@@ -151,6 +151,26 @@ class GameService:
             self._run_ai_players(game_id)
         return {"player_id": player_id, "token": token, "name": player_name}
 
+    def delete_game(self, game_id: str) -> Dict[str, Any]:
+        """Delete a game and all of its stored state.
+
+        Runs under the game's lock so it can't race an in-flight turn. The
+        lock is discarded afterwards since the game no longer exists.
+        """
+        lock = self._lock(game_id)
+        with lock:
+            conn = connect(self.db_path)
+            try:
+                with conn:
+                    if repository.get_game(conn, game_id) is None:
+                        raise ServiceError("Game not found", 404)
+                    repository.delete_game(conn, game_id)
+            finally:
+                conn.close()
+        with self._locks_guard:
+            self._locks.pop(game_id, None)
+        return {"deleted": True, "game_id": game_id}
+
     # --- queries ---
 
     def list_games(self) -> List[Dict[str, Any]]:

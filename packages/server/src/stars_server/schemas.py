@@ -306,6 +306,11 @@ class GameListEntry(BaseModel):
     open_slots: int
 
 
+class DeleteGameResponse(BaseModel):
+    deleted: bool
+    game_id: str
+
+
 class PlayerMeta(BaseModel):
     player_id: int
     name: str

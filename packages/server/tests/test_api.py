@@ -73,6 +73,25 @@ class TestLifecycle:
         resp = client.post(f"/api/games/{game_id}/join", json={})
         assert resp.status_code == 409
 
+    def test_delete_game_removes_it(self, client):
+        game_id, alice, _ = create_two_human_game(client)
+        resp = client.delete(f"/api/games/{game_id}")
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"deleted": True, "game_id": game_id}
+        # Gone from the list and from every per-game endpoint
+        assert all(g["game_id"] != game_id for g in client.get("/api/games").json())
+        assert client.get(f"/api/games/{game_id}").status_code == 404
+        # The player's token is invalidated along with the game
+        assert (
+            client.get(
+                f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+            ).status_code
+            == 401
+        )
+
+    def test_delete_missing_game_404(self, client):
+        assert client.delete("/api/games/does-not-exist").status_code == 404
+
 
 class TestAuth:
     def test_view_requires_token(self, client):

@@ -50,7 +50,8 @@ export interface paths {
         get: operations["game_meta_api_games__game_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Game */
+        delete: operations["delete_game_api_games__game_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -297,6 +298,13 @@ export interface components {
             type: "delete_design";
             /** Design Id */
             design_id: number;
+        };
+        /** DeleteGameResponse */
+        DeleteGameResponse: {
+            /** Deleted */
+            deleted: boolean;
+            /** Game Id */
+            game_id: string;
         };
         /**
          * DesignStats
@@ -1153,6 +1161,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameMeta"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_game_api_games__game_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteGameResponse"];
                 };
             };
             /** @description Validation Error */

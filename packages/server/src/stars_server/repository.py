@@ -47,6 +47,13 @@ def set_game_status(conn: sqlite3.Connection, game_id: str, status: str) -> None
     conn.execute("UPDATE games SET status = ? WHERE id = ?", (status, game_id))
 
 
+def delete_game(conn: sqlite3.Connection, game_id: str) -> None:
+    """Remove a game and all rows that reference it across every table."""
+    for table in ("turn_results", "orders", "game_states", "players"):
+        conn.execute(f"DELETE FROM {table} WHERE game_id = ?", (game_id,))
+    conn.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
+
 def set_current_turn(conn: sqlite3.Connection, game_id: str, turn: int) -> None:
     conn.execute("UPDATE games SET current_turn = ? WHERE id = ?", (turn, game_id))
 

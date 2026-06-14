@@ -32,6 +32,9 @@ button {
 button:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: #234e52; border-color: var(--accent); }
+button.danger { background: #4e2323; border-color: #a05252; }
+button.danger:hover { border-color: #d07070; }
+.game-actions { display: flex; gap: 8px; }
 
 input, select {
   background: #1a2030;

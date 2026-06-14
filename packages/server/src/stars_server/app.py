@@ -56,6 +56,10 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     def game_meta(game_id: str):
         return service.get_meta(game_id)
 
+    @app.delete("/api/games/{game_id}", response_model=schemas.DeleteGameResponse)
+    def delete_game(game_id: str):
+        return service.delete_game(game_id)
+
     @app.get("/api/games/{game_id}/view", response_model=schemas.PlayerViewResponse)
     def get_view(game_id: str, identity: dict = Depends(auth)):
         return service.get_view(game_id, identity["player_id"])

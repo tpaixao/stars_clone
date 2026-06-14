@@ -156,6 +156,43 @@
       }
      }
     }
+   },
+   "delete": {
+    "summary": "Delete Game",
+    "operationId": "delete_game_api_games__game_id__delete",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteGameResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/api/games/{game_id}/view": {
@@ -762,6 +799,24 @@
      "design_id"
     ],
     "title": "DeleteDesignOrderIn"
+   },
+   "DeleteGameResponse": {
+    "properties": {
+     "deleted": {
+      "type": "boolean",
+      "title": "Deleted"
+     },
+     "game_id": {
+      "type": "string",
+      "title": "Game Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "deleted",
+     "game_id"
+    ],
+    "title": "DeleteGameResponse"
    },
    "DesignStats": {
     "properties": {
