@@ -143,9 +143,11 @@ cd web && npm run gen:api
 
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 
-Everyone hostile, no diplomacy; colonize/transfer are immediate orders, not
-waypoint tasks; combat has no fleeing and the armed winner kills unarmed
+Everyone hostile, no diplomacy; fleets follow a multi-waypoint route
+(`Fleet.waypoints`, one leg per turn, per-leg warp) but waypoints are
+movement-only — colonize/transfer are still immediate orders, not waypoint
+tasks; combat has no fleeing and the armed winner kills unarmed
 survivors; torpedo accuracy is an expected-value multiplier (no per-shot
-rolls); no per-component battle damage. Post-MVP wishlist: waypoint queues,
-diplomacy, minefields/stargates, LLM-driven opponents (the bot contract was
-designed for this).
+rolls); no per-component battle damage. Post-MVP wishlist: waypoint tasks
+(colonize/transfer on arrival), diplomacy, minefields/stargates, LLM-driven
+opponents (the bot contract was designed for this).

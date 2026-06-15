@@ -35,6 +35,14 @@ button.primary { background: #234e52; border-color: var(--accent); }
 button.danger { background: #4e2323; border-color: #a05252; }
 button.danger:hover { border-color: #d07070; }
 .game-actions { display: flex; gap: 8px; }
+.waypoint-list ol { margin: 6px 0; padding-left: 20px; }
+.waypoint-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
 
 input, select {
   background: #1a2030;

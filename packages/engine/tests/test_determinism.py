@@ -5,6 +5,7 @@ import json
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
 from stars.io.serializer import Serializer
+from stars.models.fleet import Waypoint
 from stars.models.orders import MoveOrder, PlayerOrders
 
 
@@ -27,9 +28,7 @@ def play_turns(seed: int, num_turns: int) -> dict:
                     orders.append(
                         MoveOrder(
                             fleet_id=fleet.id,
-                            destination_x=target_x,
-                            destination_y=target_y,
-                            warp_speed=6,
+                            waypoints=[Waypoint(x=target_x, y=target_y, warp_speed=6)],
                         )
                     )
             all_orders.append(

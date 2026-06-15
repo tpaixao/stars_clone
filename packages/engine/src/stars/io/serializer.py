@@ -10,7 +10,7 @@ import random as _random
 
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy, Planet
-from ..models.fleet import Fleet, Ship, ShipDesign
+from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint
 from ..models.player import Player, Race, default_tech_levels, default_research_progress
 from ..models.production import ProductionItem
 from ..models.orders import (
@@ -168,7 +168,13 @@ class Serializer:
     # --- Fleet ---
 
     def fleet_to_dict(self, fleet: Fleet) -> Dict[str, Any]:
-        """Convert a fleet to a dictionary."""
+        """Convert a fleet to a dictionary.
+
+        Emits the canonical ``waypoints`` route plus the first leg as legacy
+        ``destination_x/y``/``warp_speed`` scalars, so clients (and the bot)
+        that only track a single destination keep working.
+        """
+        first = fleet.waypoints[0] if fleet.waypoints else None
         return {
             "id": fleet.id,
             "name": fleet.name,
@@ -176,13 +182,21 @@ class Serializer:
             "x": fleet.x,
             "y": fleet.y,
             "ships": [self.ship_to_dict(s) for s in fleet.ships],
-            "destination_x": fleet.destination_x,
-            "destination_y": fleet.destination_y,
-            "warp_speed": fleet.warp_speed,
+            "waypoints": [
+                {"x": w.x, "y": w.y, "warp_speed": w.warp_speed}
+                for w in fleet.waypoints
+            ],
+            "destination_x": first.x if first else None,
+            "destination_y": first.y if first else None,
+            "warp_speed": first.warp_speed if first else 0,
         }
 
     def dict_to_fleet(self, data: Dict[str, Any]) -> Fleet:
-        """Convert a dictionary to a fleet."""
+        """Convert a dictionary to a fleet.
+
+        Prefers the ``waypoints`` route; falls back to a single waypoint built
+        from legacy ``destination_x/y`` so old saves still load.
+        """
         return Fleet(
             id=data["id"],
             name=data["name"],
@@ -190,10 +204,26 @@ class Serializer:
             x=data["x"],
             y=data["y"],
             ships=[self.dict_to_ship(s) for s in data.get("ships", [])],
-            destination_x=data.get("destination_x"),
-            destination_y=data.get("destination_y"),
-            warp_speed=data.get("warp_speed", 0),
+            waypoints=self._waypoints_from_dict(data),
         )
+
+    @staticmethod
+    def _waypoints_from_dict(data: Dict[str, Any]) -> List[Waypoint]:
+        """Read a route from a dict (canonical waypoints, else legacy scalars)."""
+        wps = data.get("waypoints")
+        if wps:
+            return [
+                Waypoint(w["x"], w["y"], w.get("warp_speed", 6)) for w in wps
+            ]
+        if data.get("destination_x") is not None:
+            return [
+                Waypoint(
+                    data["destination_x"],
+                    data["destination_y"],
+                    data.get("warp_speed") or 6,
+                )
+            ]
+        return []
 
     # --- Race ---
 
@@ -451,9 +481,10 @@ class Serializer:
             return {
                 "type": "move",
                 "fleet_id": order.fleet_id,
-                "destination_x": order.destination_x,
-                "destination_y": order.destination_y,
-                "warp_speed": order.warp_speed,
+                "waypoints": [
+                    {"x": w.x, "y": w.y, "warp_speed": w.warp_speed}
+                    for w in order.waypoints
+                ],
             }
         elif isinstance(order, SplitFleetOrder):
             return {
@@ -517,9 +548,7 @@ class Serializer:
         if order_type == "move":
             return MoveOrder(
                 fleet_id=data["fleet_id"],
-                destination_x=data["destination_x"],
-                destination_y=data["destination_y"],
-                warp_speed=data.get("warp_speed", 6),
+                waypoints=self._waypoints_from_dict(data),
             )
         elif order_type == "split":
             return SplitFleetOrder(
@@ -673,6 +702,12 @@ class Serializer:
 
         scanned_design_ids = {s.design_id for f in scanned_fleets for s in f.ships}
 
+        def enemy_fleet_view(fleet: Fleet) -> Dict[str, Any]:
+            """A scanned enemy fleet: current heading shown, route hidden."""
+            d = self.fleet_to_dict(fleet)
+            d["waypoints"] = []
+            return d
+
         result = {
             "player_id": player_id,
             "turn": game.turn,
@@ -734,7 +769,9 @@ class Serializer:
             "my_planets": [planet_view(p) for p in my_planets],
             "my_fleets": [self.fleet_to_dict(f) for f in my_fleets],
             "scanned_planets": [planet_view(p) for p in scanned_planets],
-            "scanned_fleets": [self.fleet_to_dict(f) for f in scanned_fleets],
+            # Enemy fleets reveal their current heading but not their full
+            # planned route (the waypoint list is redacted).
+            "scanned_fleets": [enemy_fleet_view(f) for f in scanned_fleets],
             # Previously explored planets currently out of scanner range
             # (static survey data only)
             "known_planets": [

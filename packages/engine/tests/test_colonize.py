@@ -3,7 +3,7 @@
 from stars.engine import shipyard
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
-from stars.models.fleet import Fleet, Ship
+from stars.models.fleet import Fleet, Ship, Waypoint
 from stars.models.orders import ColonizeOrder, PlayerOrders, TransferCargoOrder
 
 
@@ -258,9 +258,7 @@ class TestFullColonizationFlow:
                         ),
                         MoveOrder(
                             fleet_id=colony_fleet.id,
-                            destination_x=target.x,
-                            destination_y=target.y,
-                            warp_speed=5,
+                            waypoints=[Waypoint(x=target.x, y=target.y, warp_speed=5)],
                         ),
                     ],
                 )

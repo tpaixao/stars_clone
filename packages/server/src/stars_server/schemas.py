@@ -61,6 +61,12 @@ class ShipView(BaseModel):
     damage: int = 0
 
 
+class Waypoint(BaseModel):
+    x: float
+    y: float
+    warp_speed: int = 6
+
+
 class FleetView(BaseModel):
     id: int
     name: str
@@ -68,6 +74,8 @@ class FleetView(BaseModel):
     x: float
     y: float
     ships: List[ShipView]
+    waypoints: List[Waypoint] = []
+    # First-leg scalars, kept for clients that track a single destination.
     destination_x: Optional[float] = None
     destination_y: Optional[float] = None
     warp_speed: int = 0
@@ -184,9 +192,12 @@ class OrderResultView(BaseModel):
 class MoveOrderIn(BaseModel):
     type: Literal["move"]
     fleet_id: int
-    destination_x: float
-    destination_y: float
-    warp_speed: int = 6
+    waypoints: List[Waypoint] = []
+    # Legacy single-destination form (still emitted by the bot); the engine
+    # builds a one-waypoint route from these when waypoints is empty.
+    destination_x: Optional[float] = None
+    destination_y: Optional[float] = None
+    warp_speed: Optional[int] = None
 
 
 class SplitOrderIn(BaseModel):

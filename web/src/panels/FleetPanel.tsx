@@ -83,21 +83,13 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
               </td>
             </tr>
           )}
-          {fleet.destination_x != null && (
+          {fleet.waypoints.length > 0 && (
             <tr>
               <td>En route</td>
               <td>
-                to ({fleet.destination_x?.toFixed(0)}, {fleet.destination_y?.toFixed(0)}) at warp{" "}
-                {fleet.warp_speed}
-              </td>
-            </tr>
-          )}
-          {stagedMove?.type === "move" && (
-            <tr>
-              <td>Staged move</td>
-              <td>
-                to ({stagedMove.destination_x.toFixed(0)}, {stagedMove.destination_y.toFixed(0)}) at
-                warp {stagedMove.warp_speed}
+                {fleet.waypoints
+                  .map((wp) => `(${wp.x.toFixed(0)}, ${wp.y.toFixed(0)}) w${wp.warp_speed}`)
+                  .join(" → ")}
               </td>
             </tr>
           )}
@@ -110,7 +102,16 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
           <div className="button-row">
             <label>
               Warp{" "}
-              <select value={warp} onChange={(e) => setWarp(Number(e.target.value))}>
+              <select
+                value={warp}
+                onChange={(e) => {
+                  const w = Number(e.target.value);
+                  setWarp(w);
+                  // While adding waypoints, retune the warp for the next legs
+                  if (targetingFleetId === fleet.id)
+                    dispatch({ type: "start_targeting", fleetId: fleet.id, warp: w });
+                }}
+              >
                 {[...Array(10)].map((_, i) => (
                   <option key={i + 1} value={i + 1}>{i + 1}</option>
                 ))}
@@ -118,7 +119,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
             </label>
             {targetingFleetId === fleet.id ? (
               <button onClick={() => dispatch({ type: "cancel_targeting" })}>
-                Cancel targeting
+                Done adding
               </button>
             ) : (
               <button
@@ -126,10 +127,37 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                   dispatch({ type: "start_targeting", fleetId: fleet.id, warp })
                 }
               >
-                Set destination…
+                {stagedMove ? "Add waypoints…" : "Set route…"}
               </button>
             )}
           </div>
+
+          {stagedMove?.type === "move" && stagedMove.waypoints.length > 0 && (
+            <div className="waypoint-list">
+              <ol>
+                {stagedMove.waypoints.map((wp, i) => (
+                  <li key={i}>
+                    <span>
+                      ({wp.x.toFixed(0)}, {wp.y.toFixed(0)}) · warp {wp.warp_speed}
+                    </span>
+                    <button
+                      title="Remove this waypoint"
+                      onClick={() =>
+                        dispatch({ type: "remove_waypoint", fleetId: fleet.id, index: i })
+                      }
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <button
+                onClick={() => dispatch({ type: "clear_waypoints", fleetId: fleet.id })}
+              >
+                Clear route
+              </button>
+            </div>
+          )}
 
           {hasColonizer && atUnownedPlanet && (
             <>

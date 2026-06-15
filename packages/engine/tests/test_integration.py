@@ -9,6 +9,7 @@ from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
 from stars.engine.scanner import Scanner
 from stars.io.serializer import Serializer
+from stars.models.fleet import Waypoint
 from stars.models.orders import MoveOrder, PlayerOrders
 
 
@@ -43,9 +44,7 @@ class TestFullGameFlow:
             orders=[
                 MoveOrder(
                     fleet_id=alice_fleet.id,
-                    destination_x=destination_x,
-                    destination_y=destination_y,
-                    warp_speed=6,
+                    waypoints=[Waypoint(x=destination_x, y=destination_y, warp_speed=6)],
                 ),
             ],
         )
@@ -100,9 +99,7 @@ class TestFullGameFlow:
                 orders=[
                     MoveOrder(
                         fleet_id=alice_fleet.id,
-                        destination_x=alice_fleet.x + 3,
-                        destination_y=alice_fleet.y,
-                        warp_speed=6,
+                        waypoints=[Waypoint(x=alice_fleet.x + 3, y=alice_fleet.y, warp_speed=6)],
                     ),
                 ],
             )
@@ -169,9 +166,7 @@ class TestFullGameFlow:
 
                 orders_list.append(MoveOrder(
                     fleet_id=fleet.id,
-                    destination_x=dest_x,
-                    destination_y=dest_y,
-                    warp_speed=6,
+                    waypoints=[Waypoint(x=dest_x, y=dest_y, warp_speed=6)],
                 ))
 
             orders = PlayerOrders(

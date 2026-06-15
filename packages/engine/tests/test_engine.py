@@ -2,7 +2,7 @@
 
 
 from stars.models.galaxy import Galaxy, Planet
-from stars.models.fleet import Fleet, Ship, ShipDesign
+from stars.models.fleet import Fleet, Ship, ShipDesign, Waypoint
 from stars.models.player import Player, Race
 from stars.models.orders import MoveOrder, PlayerOrders
 from stars.engine.game import GameState, create_new_game
@@ -138,14 +138,14 @@ class TestTurnProcessor:
         processor = TurnProcessor(game)
 
         # Valid order
-        order = MoveOrder(fleet_id=1, destination_x=100, destination_y=100, warp_speed=6)
+        order = MoveOrder(fleet_id=1, waypoints=[Waypoint(x=100, y=100, warp_speed=6)])
         assert processor.validate_move_order(order, 1) is None
 
         # Invalid - wrong owner
         assert processor.validate_move_order(order, 2) is not None
 
         # Invalid - fleet not found
-        order2 = MoveOrder(fleet_id=999, destination_x=100, destination_y=100, warp_speed=6)
+        order2 = MoveOrder(fleet_id=999, waypoints=[Waypoint(x=100, y=100, warp_speed=6)])
         assert processor.validate_move_order(order2, 1) is not None
 
     def test_fleet_movement(self):
@@ -155,17 +155,37 @@ class TestTurnProcessor:
 
         # Set destination
         fleet = game.fleets[0]
-        fleet.destination_x = 56  # 6 LY away (reachable at warp 6)
-        fleet.destination_y = 50
-        fleet.warp_speed = 6
+        fleet.waypoints = [Waypoint(x=56, y=50, warp_speed=6)]  # 6 LY away
 
         initial_fuel = fleet.get_total_fuel()
         processor.process_movement()
 
         assert fleet.x == 56
         assert fleet.y == 50
-        assert fleet.destination_x is None  # Arrived
+        assert not fleet.is_moving()  # Arrived
         assert fleet.get_total_fuel() < initial_fuel  # Fuel consumed
+
+    def test_multi_waypoint_one_leg_per_turn(self):
+        """A fleet advances one waypoint per turn along its route."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        fleet = game.fleets[0]
+        fleet.waypoints = [
+            Waypoint(x=53, y=50, warp_speed=3),
+            Waypoint(x=53, y=53, warp_speed=3),
+        ]
+
+        # Turn 1: reach the first waypoint only; the second remains queued
+        processor.process_movement()
+        assert (fleet.x, fleet.y) == (53, 50)
+        assert len(fleet.waypoints) == 1
+        assert (fleet.waypoints[0].x, fleet.waypoints[0].y) == (53, 53)
+
+        # Turn 2: reach the second waypoint and finish the route
+        processor.process_movement()
+        assert (fleet.x, fleet.y) == (53, 53)
+        assert not fleet.is_moving()
 
     def test_full_turn_processing(self):
         """Test complete turn processing."""
@@ -176,7 +196,7 @@ class TestTurnProcessor:
             player_id=1,
             turn=1,
             orders=[
-                MoveOrder(fleet_id=1, destination_x=100, destination_y=100, warp_speed=6),
+                MoveOrder(fleet_id=1, waypoints=[Waypoint(x=100, y=100, warp_speed=6)]),
             ],
         )
 

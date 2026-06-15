@@ -8,6 +8,7 @@ from stars.engine.game import create_new_game
 from stars.engine.scanner import Scanner
 from stars.engine.turn import TurnProcessor
 from stars.io.serializer import Serializer
+from stars.models.fleet import Waypoint
 from stars.models.orders import MoveOrder, PlayerOrders
 
 from stars_server.schemas import PlayerViewResponse
@@ -25,9 +26,7 @@ def test_player_view_matches_schema():
         orders=[
             MoveOrder(
                 fleet_id=fleet.id,
-                destination_x=fleet.x + 3,
-                destination_y=fleet.y,
-                warp_speed=5,
+                waypoints=[Waypoint(x=fleet.x + 3, y=fleet.y, warp_speed=5)],
             )
         ],
     )

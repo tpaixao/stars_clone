@@ -19,7 +19,7 @@ from ..models.orders import (
     DeleteDesignOrder,
     PlayerOrders,
 )
-from ..models.fleet import Fleet, Ship
+from ..models.fleet import Fleet, Ship, Waypoint
 from ..models.player import RESEARCH_FIELDS
 from ..models.production import ITEM_TYPES
 from . import combat, economy, research, rules, shipyard
@@ -74,15 +74,18 @@ class TurnProcessor:
             return f"Fleet {order.fleet_id} not found"
         if fleet.owner_id != player_id:
             return f"Fleet {order.fleet_id} not owned by player"
-        if order.warp_speed < 1 or order.warp_speed > 10:
-            return "Warp speed must be between 1 and 10"
-        if (
-            order.destination_x < 0
-            or order.destination_x > self.game.galaxy.width
-            or order.destination_y < 0
-            or order.destination_y > self.game.galaxy.height
-        ):
-            return "Destination outside galaxy bounds"
+        if not order.waypoints:
+            return "Move order has no waypoints"
+        for wp in order.waypoints:
+            if wp.warp_speed < 1 or wp.warp_speed > 10:
+                return "Warp speed must be between 1 and 10"
+            if (
+                wp.x < 0
+                or wp.x > self.game.galaxy.width
+                or wp.y < 0
+                or wp.y > self.game.galaxy.height
+            ):
+                return "Waypoint outside galaxy bounds"
         return None
 
     def validate_split_order(
@@ -279,12 +282,12 @@ class TurnProcessor:
         return None
 
     def execute_move_order(self, order: MoveOrder) -> None:
-        """Execute a move order."""
+        """Execute a move order: replace the fleet's route with the new one."""
         fleet = self.game.get_fleet(order.fleet_id)
         if fleet:
-            fleet.destination_x = order.destination_x
-            fleet.destination_y = order.destination_y
-            fleet.warp_speed = order.warp_speed
+            fleet.waypoints = [
+                Waypoint(wp.x, wp.y, wp.warp_speed) for wp in order.waypoints
+            ]
 
     def execute_split_order(self, order: SplitFleetOrder, player_id: int) -> None:
         """Execute a split fleet order."""
@@ -508,44 +511,43 @@ class TurnProcessor:
         )
 
     def process_movement(self) -> None:
-        """Process fleet movement for all fleets."""
+        """Advance each fleet one leg of its route (at most one waypoint/turn).
+
+        A fleet moves toward its next waypoint at that leg's warp. If it
+        reaches the waypoint the leg is popped and the next leg waits for the
+        following turn; a fleet that can't afford a leg's fuel halts entirely.
+        """
         for fleet in self.game.fleets:
             if not fleet.is_moving():
                 continue
 
-            # Calculate distance to destination
-            distance = fleet.distance_to(fleet.destination_x, fleet.destination_y)
-            max_distance = float(fleet.warp_speed)  # LY per turn
+            wp = fleet.waypoints[0]
+            distance = fleet.distance_to(wp.x, wp.y)
+            max_distance = float(wp.warp_speed)  # LY per turn
 
             if distance <= max_distance:
-                # Arrive at destination
+                # Arrive at the waypoint and pop it off the route
                 fuel_cost = fleet.get_fuel_cost(
-                    distance, fleet.warp_speed, self.game.ship_designs
+                    distance, wp.warp_speed, self.game.ship_designs
                 )
                 fleet.consume_fuel(fuel_cost)
-                fleet.x = fleet.destination_x
-                fleet.y = fleet.destination_y
-                fleet.destination_x = None
-                fleet.destination_y = None
-                fleet.warp_speed = 0
+                fleet.x = wp.x
+                fleet.y = wp.y
+                fleet.waypoints.pop(0)
             else:
-                # Move toward destination
+                # Move toward the waypoint
                 fuel_cost = fleet.get_fuel_cost(
-                    max_distance, fleet.warp_speed, self.game.ship_designs
+                    max_distance, wp.warp_speed, self.game.ship_designs
                 )
                 if fuel_cost > fleet.get_total_fuel():
-                    # Not enough fuel, stop
-                    fleet.destination_x = None
-                    fleet.destination_y = None
-                    fleet.warp_speed = 0
+                    # Not enough fuel: abandon the route
+                    fleet.waypoints.clear()
                 else:
                     fleet.consume_fuel(fuel_cost)
-                    # Move proportionally toward destination
+                    # Move proportionally toward the waypoint
                     ratio = max_distance / distance
-                    dx = fleet.destination_x - fleet.x
-                    dy = fleet.destination_y - fleet.y
-                    fleet.x += dx * ratio
-                    fleet.y += dy * ratio
+                    fleet.x += (wp.x - fleet.x) * ratio
+                    fleet.y += (wp.y - fleet.y) * ratio
 
     def process_refueling(self) -> None:
         """Fleets in orbit of a friendly planet refuel to capacity."""

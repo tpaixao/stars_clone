@@ -143,7 +143,13 @@ def cmd_show_state(args: argparse.Namespace) -> int:
         print(f"  {fleet.name} @ ({fleet.x:.1f}, {fleet.y:.1f})")
         print(f"    Ships: {len(fleet.ships)}, Fuel: {fleet.get_total_fuel()}")
         if fleet.is_moving():
-            print(f"    Moving to ({fleet.destination_x:.1f}, {fleet.destination_y:.1f}) at Warp {fleet.warp_speed}")
+            wp = fleet.waypoints[0]
+            extra = (
+                f" (+{len(fleet.waypoints) - 1} more)"
+                if len(fleet.waypoints) > 1
+                else ""
+            )
+            print(f"    Moving to ({wp.x:.1f}, {wp.y:.1f}) at Warp {wp.warp_speed}{extra}")
 
     # Show scanned planets
     scanned_planets = [p for p in scan_result.visible_planets if p.owner_id != player.id]

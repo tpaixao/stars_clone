@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 from stars.models.galaxy import Planet
-from stars.models.fleet import Fleet, Ship
+from stars.models.fleet import Fleet, Ship, Waypoint
 from stars.models.orders import (
     CreateDesignOrder,
     DeleteDesignOrder,
@@ -49,7 +49,7 @@ class TestSerializer:
         fleet = Fleet(
             id=1, name="Test Fleet", owner_id=1,
             x=50, y=50, ships=ships,
-            destination_x=100, destination_y=100, warp_speed=6,
+            waypoints=[Waypoint(x=100, y=100, warp_speed=6), Waypoint(x=120, y=80, warp_speed=4)],
         )
 
         data = serializer.fleet_to_dict(fleet)
@@ -58,7 +58,9 @@ class TestSerializer:
         assert restored.id == fleet.id
         assert restored.name == fleet.name
         assert len(restored.ships) == 1
-        assert restored.destination_x == 100
+        assert len(restored.waypoints) == 2
+        assert restored.waypoints[0].x == 100
+        assert restored.waypoints[1].warp_speed == 4
 
     def test_game_state_roundtrip(self):
         """Test full game state serialization."""
@@ -129,7 +131,7 @@ class TestSerializer:
             player_id=1,
             turn=1,
             orders=[
-                MoveOrder(fleet_id=1, destination_x=100, destination_y=50, warp_speed=8),
+                MoveOrder(fleet_id=1, waypoints=[Waypoint(x=100, y=50, warp_speed=8)]),
                 SplitFleetOrder(fleet_id=2, ship_ids=[1, 2], new_fleet_name="New"),
             ],
         )
@@ -180,7 +182,7 @@ class TestSerializer:
         orders = PlayerOrders(
             player_id=1,
             turn=1,
-            orders=[MoveOrder(fleet_id=1, destination_x=100, destination_y=50, warp_speed=6)],
+            orders=[MoveOrder(fleet_id=1, waypoints=[Waypoint(x=100, y=50, warp_speed=6)])],
         )
 
         with tempfile.TemporaryDirectory() as tmpdir:

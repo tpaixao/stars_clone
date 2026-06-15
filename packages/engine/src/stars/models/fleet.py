@@ -54,6 +54,15 @@ class ShipDesign:
 
 
 @dataclass
+class Waypoint:
+    """One leg of a fleet's route: a target point and the warp to reach it."""
+
+    x: float
+    y: float
+    warp_speed: int = 6
+
+
+@dataclass
 class Ship:
     """An individual ship in a fleet."""
 
@@ -79,18 +88,17 @@ class Fleet:
     x: float
     y: float
     ships: List[Ship] = field(default_factory=list)
-    # Movement
-    destination_x: Optional[float] = None
-    destination_y: Optional[float] = None
-    warp_speed: int = 0  # 0 = not moving
+    # Movement: an ordered route. The active leg is waypoints[0], popped on
+    # arrival; an empty list means the fleet is stationary.
+    waypoints: List[Waypoint] = field(default_factory=list)
 
     def distance_to(self, x: float, y: float) -> float:
         """Calculate distance to a point."""
         return ((self.x - x) ** 2 + (self.y - y) ** 2) ** 0.5
 
     def is_moving(self) -> bool:
-        """Check if fleet has a destination."""
-        return self.destination_x is not None and self.destination_y is not None
+        """Check if fleet has a route to follow."""
+        return len(self.waypoints) > 0
 
     def get_fuel_cost(
         self, distance: float, warp: int, designs: Dict[int, ShipDesign]

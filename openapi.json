@@ -1195,6 +1195,14 @@
       "type": "array",
       "title": "Ships"
      },
+     "waypoints": {
+      "items": {
+       "$ref": "#/components/schemas/Waypoint"
+      },
+      "type": "array",
+      "title": "Waypoints",
+      "default": []
+     },
      "destination_x": {
       "anyOf": [
        {
@@ -1504,26 +1512,52 @@
       "type": "integer",
       "title": "Fleet Id"
      },
+     "waypoints": {
+      "items": {
+       "$ref": "#/components/schemas/Waypoint"
+      },
+      "type": "array",
+      "title": "Waypoints",
+      "default": []
+     },
      "destination_x": {
-      "type": "number",
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Destination X"
      },
      "destination_y": {
-      "type": "number",
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Destination Y"
      },
      "warp_speed": {
-      "type": "integer",
-      "title": "Warp Speed",
-      "default": 6
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warp Speed"
      }
     },
     "type": "object",
     "required": [
      "type",
-     "fleet_id",
-     "destination_x",
-     "destination_y"
+     "fleet_id"
     ],
     "title": "MoveOrderIn"
    },
@@ -2391,6 +2425,29 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "Waypoint": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "warp_speed": {
+      "type": "integer",
+      "title": "Warp Speed",
+      "default": 6
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "Waypoint"
    }
   }
  }

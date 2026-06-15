@@ -2,7 +2,7 @@
 
 
 from stars.models.galaxy import Galaxy, Planet
-from stars.models.fleet import Fleet, Ship, ShipDesign
+from stars.models.fleet import Fleet, Ship, ShipDesign, Waypoint
 from stars.models.player import Player, Race
 from stars.models.orders import MoveOrder, SplitFleetOrder, MergeFleetOrder
 
@@ -72,8 +72,7 @@ class TestFleet:
         fleet = Fleet(id=1, name="Test", owner_id=1, x=0, y=0)
         assert not fleet.is_moving()
 
-        fleet.destination_x = 10
-        fleet.destination_y = 10
+        fleet.waypoints = [Waypoint(x=10, y=10, warp_speed=6)]
         assert fleet.is_moving()
 
     def test_fuel_cost(self):
@@ -124,12 +123,11 @@ class TestOrders:
         """Test MoveOrder creation."""
         order = MoveOrder(
             fleet_id=1,
-            destination_x=100,
-            destination_y=200,
-            warp_speed=8,
+            waypoints=[Waypoint(x=100, y=200, warp_speed=8)],
         )
         assert order.type == "move"
         assert order.fleet_id == 1
+        assert order.waypoints[0].warp_speed == 8
 
     def test_split_order_default_ship_ids(self):
         """Test SplitFleetOrder initializes ship_ids."""

@@ -486,6 +486,11 @@ export interface components {
             y: number;
             /** Ships */
             ships: components["schemas"]["ShipView"][];
+            /**
+             * Waypoints
+             * @default []
+             */
+            waypoints: components["schemas"]["Waypoint"][];
             /** Destination X */
             destination_x?: number | null;
             /** Destination Y */
@@ -602,15 +607,17 @@ export interface components {
             type: "move";
             /** Fleet Id */
             fleet_id: number;
-            /** Destination X */
-            destination_x: number;
-            /** Destination Y */
-            destination_y: number;
             /**
-             * Warp Speed
-             * @default 6
+             * Waypoints
+             * @default []
              */
-            warp_speed: number;
+            waypoints: components["schemas"]["Waypoint"][];
+            /** Destination X */
+            destination_x?: number | null;
+            /** Destination Y */
+            destination_y?: number | null;
+            /** Warp Speed */
+            warp_speed?: number | null;
         };
         /** OrderResultView */
         OrderResultView: {
@@ -1045,6 +1052,18 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Waypoint */
+        Waypoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Warp Speed
+             * @default 6
+             */
+            warp_speed: number;
         };
     };
     responses: never;

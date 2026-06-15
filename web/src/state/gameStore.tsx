@@ -51,6 +51,8 @@ export type Action =
   | { type: "new_turn"; view: PlayerView }
   | { type: "select"; selection: Selection }
   | { type: "stage_move"; fleetId: number; x: number; y: number; warp: number }
+  | { type: "remove_waypoint"; fleetId: number; index: number }
+  | { type: "clear_waypoints"; fleetId: number }
   | { type: "stage_colonize"; fleetId: number; planetId: number }
   | {
       type: "stage_transfer";
@@ -103,20 +105,62 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
       };
     case "select":
       return { ...state, selection: action.selection };
-    case "stage_move":
+    case "stage_move": {
+      // Append a waypoint to this fleet's staged route (creating it if new).
+      // Targeting stays active so further clicks keep extending the route.
+      const existing = state.stagedOrders.find(
+        (o) => o.type === "move" && o.fleet_id === action.fleetId,
+      );
+      const priorWaypoints =
+        existing?.type === "move" ? existing.waypoints : [];
       return {
         ...state,
-        targetingFleetId: null,
         stagedOrders: replaceOrAdd(
           state.stagedOrders,
           (o) => o.type === "move" && o.fleet_id === action.fleetId,
           {
             type: "move",
             fleet_id: action.fleetId,
-            destination_x: action.x,
-            destination_y: action.y,
-            warp_speed: action.warp,
+            waypoints: [
+              ...priorWaypoints,
+              { x: action.x, y: action.y, warp_speed: action.warp },
+            ],
           },
+        ),
+      };
+    }
+    case "remove_waypoint": {
+      const order = state.stagedOrders.find(
+        (o) => o.type === "move" && o.fleet_id === action.fleetId,
+      );
+      if (order?.type !== "move") return state;
+      const waypoints = order.waypoints.filter((_, i) => i !== action.index);
+      if (waypoints.length === 0) {
+        return {
+          ...state,
+          stagedOrders: state.stagedOrders.filter(
+            (o) => !(o.type === "move" && o.fleet_id === action.fleetId),
+          ),
+        };
+      }
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "move" && o.fleet_id === action.fleetId,
+          { type: "move", fleet_id: action.fleetId, waypoints },
+        ),
+      };
+    }
+    case "clear_waypoints":
+      return {
+        ...state,
+        targetingFleetId:
+          state.targetingFleetId === action.fleetId
+            ? null
+            : state.targetingFleetId,
+        stagedOrders: state.stagedOrders.filter(
+          (o) => !(o.type === "move" && o.fleet_id === action.fleetId),
         ),
       };
     case "stage_colonize":

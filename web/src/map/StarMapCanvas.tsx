@@ -64,18 +64,28 @@ export function StarMapCanvas() {
       if (range > 0) drawCircle(ctx, t, f.x, f.y, range, COLORS.scanner, COLORS.scannerEdge);
     }
 
-    // Active movement lines
+    // Active movement routes (one segment per waypoint leg)
     for (const f of view.my_fleets) {
-      if (f.destination_x != null && f.destination_y != null) {
-        drawLine(ctx, t, f.x, f.y, f.destination_x, f.destination_y, COLORS.moveLine, false);
+      let px = f.x;
+      let py = f.y;
+      for (const wp of f.waypoints) {
+        drawLine(ctx, t, px, py, wp.x, wp.y, COLORS.moveLine, false);
+        px = wp.x;
+        py = wp.y;
       }
     }
-    // Staged move orders (dashed)
+    // Staged move routes (dashed)
     for (const o of stagedOrders) {
       if (o.type === "move") {
         const fleet = view.my_fleets.find((f) => f.id === o.fleet_id);
         if (fleet) {
-          drawLine(ctx, t, fleet.x, fleet.y, o.destination_x, o.destination_y, COLORS.stagedLine, true);
+          let px = fleet.x;
+          let py = fleet.y;
+          for (const wp of o.waypoints) {
+            drawLine(ctx, t, px, py, wp.x, wp.y, COLORS.stagedLine, true);
+            px = wp.x;
+            py = wp.y;
+          }
         }
       }
     }
@@ -196,7 +206,7 @@ export function StarMapCanvas() {
     const allFleets = [...view.my_fleets, ...view.scanned_fleets];
 
     if (targetingFleetId != null) {
-      // Click sets a destination; snap to a planet if one is under the cursor
+      // Click appends a waypoint; snap to a planet if one is under the cursor
       const hit = hitTest(t, sx, sy, allPlanets, [], 10);
       let [wx, wy] = screenToWorld(t, sx, sy);
       if (hit) {
@@ -249,7 +259,7 @@ export function StarMapCanvas() {
       />
       {targetingFleetId != null && (
         <div className="targeting-hint">
-          Click the map to set destination (Esc to cancel)
+          Click the map to add waypoints (Esc when done)
         </div>
       )}
     </div>

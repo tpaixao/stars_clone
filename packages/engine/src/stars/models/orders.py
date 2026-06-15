@@ -5,18 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Union, List, Optional
 
+from .fleet import Waypoint
 from .production import ProductionItem
 
 
 @dataclass
 class MoveOrder:
-    """Order a fleet to move to a destination."""
+    """Order a fleet to follow a route of one or more waypoints."""
 
     type: str = "move"
     fleet_id: int = 0
-    destination_x: float = 0.0
-    destination_y: float = 0.0
-    warp_speed: int = 6
+    waypoints: List[Waypoint] = field(default_factory=list)
 
 
 @dataclass
