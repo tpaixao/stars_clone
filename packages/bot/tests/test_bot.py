@@ -239,8 +239,11 @@ class TestColonization:
         doc = compute_orders(view)
         moves = orders_of_type(doc, "move")
         assert len(moves) == 1
-        assert moves[0]["destination_x"] == 30
-        assert moves[0]["destination_y"] == 30
+        # Flies to the best target with a colonize-on-arrival task.
+        wp = moves[0]["waypoints"][0]
+        assert wp["x"] == 30
+        assert wp["y"] == 30
+        assert wp["task"] == {"kind": "colonize", "planet_id": 7}
 
     def test_loads_colonists_at_home(self):
         home = make_planet(1, x=50, y=50, owner_id=1, population=250_000)

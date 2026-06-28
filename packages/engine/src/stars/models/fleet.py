@@ -54,12 +54,32 @@ class ShipDesign:
 
 
 @dataclass
+class WaypointTask:
+    """A task a fleet performs on reaching a waypoint.
+
+    ``kind`` is ``"colonize"`` or ``"transfer"``. ``planet_id`` is the planet
+    acted on at the waypoint. For transfers the cargo fields use the same sign
+    convention as :class:`TransferCargoOrder`: positive loads from planet to
+    fleet, negative unloads.
+    """
+
+    kind: str
+    planet_id: int = 0
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+    colonists: int = 0
+
+
+@dataclass
 class Waypoint:
     """One leg of a fleet's route: a target point and the warp to reach it."""
 
     x: float
     y: float
     warp_speed: int = 6
+    # Optional task performed on arrival (colonize/transfer); None = move only.
+    task: Optional[WaypointTask] = None
 
 
 @dataclass

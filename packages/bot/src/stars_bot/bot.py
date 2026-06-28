@@ -75,6 +75,11 @@ def _at(fleet: Dict[str, Any], planet: Dict[str, Any]) -> bool:
 DESIGN_CAP = 16  # mirrors the engine's rules.DESIGN_CAP
 COLONISTS_PER_KT = 100  # contract constant (1 kT cargo = 100 colonists)
 
+# A move-order waypoint may carry an on-arrival task (contract shape):
+#   {"x", "y", "warp_speed", "task": {"kind": "colonize"|"transfer",
+#    "planet_id", "ironium", "boranium", "germanium", "colonists"}}
+# The bot only uses colonize-on-arrival; the engine validates it on arrival.
+
 
 def _own_designs(view: Dict[str, Any]) -> List[Dict[str, Any]]:
     pid = view["player_id"]
@@ -386,13 +391,23 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                     {"type": "colonize", "fleet_id": fleet["id"], "planet_id": target["id"]}
                 )
             elif not _is_moving(fleet):
+                # Fly there and colonize on arrival in one order, instead of
+                # flying this turn and issuing a separate colonize next turn.
                 orders.append(
                     {
                         "type": "move",
                         "fleet_id": fleet["id"],
-                        "destination_x": target["x"],
-                        "destination_y": target["y"],
-                        "warp_speed": CRUISE_WARP,
+                        "waypoints": [
+                            {
+                                "x": target["x"],
+                                "y": target["y"],
+                                "warp_speed": CRUISE_WARP,
+                                "task": {
+                                    "kind": "colonize",
+                                    "planet_id": target["id"],
+                                },
+                            }
+                        ],
                     }
                 )
         else:

@@ -13,6 +13,7 @@ import type {
   Order,
   PlayerView,
   ProductionItem,
+  WaypointTask,
 } from "../api/client";
 
 export type Selection =
@@ -52,6 +53,12 @@ export type Action =
   | { type: "select"; selection: Selection }
   | { type: "stage_move"; fleetId: number; x: number; y: number; warp: number }
   | { type: "remove_waypoint"; fleetId: number; index: number }
+  | {
+      type: "stage_waypoint_task";
+      fleetId: number;
+      index: number;
+      task: WaypointTask | null;
+    }
   | { type: "clear_waypoints"; fleetId: number }
   | { type: "stage_colonize"; fleetId: number; planetId: number }
   | {
@@ -143,6 +150,25 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           ),
         };
       }
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "move" && o.fleet_id === action.fleetId,
+          { type: "move", fleet_id: action.fleetId, waypoints },
+        ),
+      };
+    }
+    case "stage_waypoint_task": {
+      // Attach (or clear, when task is null) a colonize/transfer task on the
+      // indexed waypoint of this fleet's staged move order.
+      const order = state.stagedOrders.find(
+        (o) => o.type === "move" && o.fleet_id === action.fleetId,
+      );
+      if (order?.type !== "move") return state;
+      const waypoints = order.waypoints.map((wp, i) =>
+        i === action.index ? { ...wp, task: action.task } : wp,
+      );
       return {
         ...state,
         stagedOrders: replaceOrAdd(

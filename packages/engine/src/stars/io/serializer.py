@@ -10,7 +10,7 @@ import random as _random
 
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy, Planet
-from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint
+from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint, WaypointTask
 from ..models.player import Player, Race, default_tech_levels, default_research_progress
 from ..models.production import ProductionItem
 from ..models.orders import (
@@ -182,10 +182,7 @@ class Serializer:
             "x": fleet.x,
             "y": fleet.y,
             "ships": [self.ship_to_dict(s) for s in fleet.ships],
-            "waypoints": [
-                {"x": w.x, "y": w.y, "warp_speed": w.warp_speed}
-                for w in fleet.waypoints
-            ],
+            "waypoints": [self._waypoint_to_dict(w) for w in fleet.waypoints],
             "destination_x": first.x if first else None,
             "destination_y": first.y if first else None,
             "warp_speed": first.warp_speed if first else 0,
@@ -208,13 +205,42 @@ class Serializer:
         )
 
     @staticmethod
-    def _waypoints_from_dict(data: Dict[str, Any]) -> List[Waypoint]:
+    def _waypoint_to_dict(w: Waypoint) -> Dict[str, Any]:
+        """Serialize one waypoint, including its task only when present."""
+        d: Dict[str, Any] = {"x": w.x, "y": w.y, "warp_speed": w.warp_speed}
+        if w.task is not None:
+            d["task"] = {
+                "kind": w.task.kind,
+                "planet_id": w.task.planet_id,
+                "ironium": w.task.ironium,
+                "boranium": w.task.boranium,
+                "germanium": w.task.germanium,
+                "colonists": w.task.colonists,
+            }
+        return d
+
+    @staticmethod
+    def _waypoint_from_dict(w: Dict[str, Any]) -> Waypoint:
+        """Deserialize one waypoint dict, including an optional task."""
+        task_data = w.get("task")
+        task = None
+        if task_data is not None:
+            task = WaypointTask(
+                kind=task_data["kind"],
+                planet_id=task_data.get("planet_id", 0),
+                ironium=task_data.get("ironium", 0),
+                boranium=task_data.get("boranium", 0),
+                germanium=task_data.get("germanium", 0),
+                colonists=task_data.get("colonists", 0),
+            )
+        return Waypoint(w["x"], w["y"], w.get("warp_speed", 6), task=task)
+
+    @classmethod
+    def _waypoints_from_dict(cls, data: Dict[str, Any]) -> List[Waypoint]:
         """Read a route from a dict (canonical waypoints, else legacy scalars)."""
         wps = data.get("waypoints")
         if wps:
-            return [
-                Waypoint(w["x"], w["y"], w.get("warp_speed", 6)) for w in wps
-            ]
+            return [cls._waypoint_from_dict(w) for w in wps]
         if data.get("destination_x") is not None:
             return [
                 Waypoint(
@@ -481,10 +507,7 @@ class Serializer:
             return {
                 "type": "move",
                 "fleet_id": order.fleet_id,
-                "waypoints": [
-                    {"x": w.x, "y": w.y, "warp_speed": w.warp_speed}
-                    for w in order.waypoints
-                ],
+                "waypoints": [self._waypoint_to_dict(w) for w in order.waypoints],
             }
         elif isinstance(order, SplitFleetOrder):
             return {

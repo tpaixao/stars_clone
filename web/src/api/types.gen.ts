@@ -1064,6 +1064,40 @@ export interface components {
              * @default 6
              */
             warp_speed: number;
+            task?: components["schemas"]["WaypointTask"] | null;
+        };
+        /** WaypointTask */
+        WaypointTask: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "colonize" | "transfer";
+            /**
+             * Planet Id
+             * @default 0
+             */
+            planet_id: number;
+            /**
+             * Ironium
+             * @default 0
+             */
+            ironium: number;
+            /**
+             * Boranium
+             * @default 0
+             */
+            boranium: number;
+            /**
+             * Germanium
+             * @default 0
+             */
+            germanium: number;
+            /**
+             * Colonists
+             * @default 0
+             */
+            colonists: number;
         };
     };
     responses: never;

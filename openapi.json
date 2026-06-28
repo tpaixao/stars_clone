@@ -2440,6 +2440,16 @@
       "type": "integer",
       "title": "Warp Speed",
       "default": 6
+     },
+     "task": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaypointTask"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "type": "object",
@@ -2448,6 +2458,48 @@
      "y"
     ],
     "title": "Waypoint"
+   },
+   "WaypointTask": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "colonize",
+       "transfer"
+      ],
+      "title": "Kind"
+     },
+     "planet_id": {
+      "type": "integer",
+      "title": "Planet Id",
+      "default": 0
+     },
+     "ironium": {
+      "type": "integer",
+      "title": "Ironium",
+      "default": 0
+     },
+     "boranium": {
+      "type": "integer",
+      "title": "Boranium",
+      "default": 0
+     },
+     "germanium": {
+      "type": "integer",
+      "title": "Germanium",
+      "default": 0
+     },
+     "colonists": {
+      "type": "integer",
+      "title": "Colonists",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "title": "WaypointTask"
    }
   }
  }

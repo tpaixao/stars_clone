@@ -1,7 +1,7 @@
 // Fleet detail: composition, movement, colonize, cargo transfer.
 
 import { useState } from "react";
-import type { FleetView } from "../api/client";
+import type { FleetView, WaypointTask } from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
 export function FleetPanel({ fleet }: { fleet: FleetView }) {
@@ -39,6 +39,15 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const atUnownedPlanet = [...view.scanned_planets, ...(view.known_planets ?? [])].find(
     (p) => p.owner_id == null && at(p.x, p.y),
   );
+
+  // Planet (if any) sitting at a given waypoint, for on-arrival task controls.
+  const allKnownPlanets = [
+    ...view.my_planets,
+    ...view.scanned_planets,
+    ...(view.known_planets ?? []),
+  ];
+  const planetAtWaypoint = (px: number, py: number) =>
+    allKnownPlanets.find((p) => Math.hypot(p.x - px, p.y - py) <= 0.1);
 
   // Per-design row label: name + hull; enemy designs render "stats unknown"
   // until met in battle (the battle-scan rule redacts them to zeros)
@@ -135,21 +144,96 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
           {stagedMove?.type === "move" && stagedMove.waypoints.length > 0 && (
             <div className="waypoint-list">
               <ol>
-                {stagedMove.waypoints.map((wp, i) => (
-                  <li key={i}>
-                    <span>
-                      ({wp.x.toFixed(0)}, {wp.y.toFixed(0)}) · warp {wp.warp_speed}
-                    </span>
-                    <button
-                      title="Remove this waypoint"
-                      onClick={() =>
-                        dispatch({ type: "remove_waypoint", fleetId: fleet.id, index: i })
-                      }
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
+                {stagedMove.waypoints.map((wp, i) => {
+                  const wpPlanet = planetAtWaypoint(wp.x, wp.y);
+                  const canColonize =
+                    wpPlanet != null &&
+                    wpPlanet.owner_id == null &&
+                    hasColonizer &&
+                    (wpPlanet.hab ?? 0) >= 1;
+                  const canTransfer =
+                    wpPlanet != null && wpPlanet.owner_id === view.player_id;
+                  const taskValue =
+                    wp.task?.kind === "colonize"
+                      ? "colonize"
+                      : wp.task?.kind === "transfer"
+                        ? wp.task.colonists > 0
+                          ? "load"
+                          : "unload"
+                        : "";
+                  const onTask = (value: string) => {
+                    const planetId = wpPlanet?.id ?? 0;
+                    let task: WaypointTask | null = null;
+                    if (value === "colonize") {
+                      task = {
+                        kind: "colonize",
+                        planet_id: planetId,
+                        ironium: 0,
+                        boranium: 0,
+                        germanium: 0,
+                        colonists: 0,
+                      };
+                    } else if (value === "load") {
+                      task = {
+                        kind: "transfer",
+                        planet_id: planetId,
+                        ironium: 0,
+                        boranium: 0,
+                        germanium: 0,
+                        colonists,
+                      };
+                    } else if (value === "unload") {
+                      task = {
+                        kind: "transfer",
+                        planet_id: planetId,
+                        ironium: -cargo.ironium,
+                        boranium: -cargo.boranium,
+                        germanium: -cargo.germanium,
+                        colonists: -cargo.colonists,
+                      };
+                    }
+                    dispatch({
+                      type: "stage_waypoint_task",
+                      fleetId: fleet.id,
+                      index: i,
+                      task,
+                    });
+                  };
+                  return (
+                    <li key={i}>
+                      <span>
+                        ({wp.x.toFixed(0)}, {wp.y.toFixed(0)}) · warp {wp.warp_speed}
+                        {wpPlanet != null && ` · ${wpPlanet.name}`}
+                      </span>
+                      <button
+                        title="Remove this waypoint"
+                        onClick={() =>
+                          dispatch({ type: "remove_waypoint", fleetId: fleet.id, index: i })
+                        }
+                      >
+                        ✕
+                      </button>
+                      {(canColonize || canTransfer) && (
+                        <select
+                          value={taskValue}
+                          onChange={(e) => onTask(e.target.value)}
+                          title="Task on arrival"
+                        >
+                          <option value="">Move only</option>
+                          {canColonize && (
+                            <option value="colonize">Colonize on arrival</option>
+                          )}
+                          {canTransfer && (
+                            <option value="load">Load colonists on arrival</option>
+                          )}
+                          {canTransfer && (
+                            <option value="unload">Unload cargo on arrival</option>
+                          )}
+                        </select>
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
               <button
                 onClick={() => dispatch({ type: "clear_waypoints", fleetId: fleet.id })}

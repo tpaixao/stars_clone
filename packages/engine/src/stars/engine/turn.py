@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, List
+from typing import Optional, List, Tuple
 
 from ..models.events import GameEvent
 from ..models.orders import (
@@ -19,7 +19,7 @@ from ..models.orders import (
     DeleteDesignOrder,
     PlayerOrders,
 )
-from ..models.fleet import Fleet, Ship, Waypoint
+from ..models.fleet import Fleet, Ship, Waypoint, WaypointTask
 from ..models.player import RESEARCH_FIELDS
 from ..models.production import ITEM_TYPES
 from . import combat, economy, research, rules, shipyard
@@ -510,13 +510,17 @@ class TurnProcessor:
             order_results=results,
         )
 
-    def process_movement(self) -> None:
+    def process_movement(self) -> List[Tuple[Fleet, WaypointTask]]:
         """Advance each fleet one leg of its route (at most one waypoint/turn).
 
         A fleet moves toward its next waypoint at that leg's warp. If it
         reaches the waypoint the leg is popped and the next leg waits for the
         following turn; a fleet that can't afford a leg's fuel halts entirely.
+
+        Returns the ``(fleet, task)`` pairs for waypoints reached this turn that
+        carry a task, in fleet order, for :meth:`process_waypoint_tasks`.
         """
+        arrivals: List[Tuple[Fleet, WaypointTask]] = []
         for fleet in self.game.fleets:
             if not fleet.is_moving():
                 continue
@@ -534,6 +538,8 @@ class TurnProcessor:
                 fleet.x = wp.x
                 fleet.y = wp.y
                 fleet.waypoints.pop(0)
+                if wp.task is not None:
+                    arrivals.append((fleet, wp.task))
             else:
                 # Move toward the waypoint
                 fuel_cost = fleet.get_fuel_cost(
@@ -548,6 +554,67 @@ class TurnProcessor:
                     ratio = max_distance / distance
                     fleet.x += (wp.x - fleet.x) * ratio
                     fleet.y += (wp.y - fleet.y) * ratio
+
+        return arrivals
+
+    def process_waypoint_tasks(
+        self, arrivals: List[Tuple[Fleet, WaypointTask]]
+    ) -> None:
+        """Execute the tasks of waypoints reached this turn.
+
+        Each task is replayed through the existing colonize/transfer handler
+        pair (so movement/economy/combat never learn about tasks). A task that
+        no longer validates on arrival — e.g. the planet was colonized by a
+        rival first — emits a ``waypoint_task_failed`` event so the player hears
+        why, and leaves the fleet otherwise intact.
+        """
+        for fleet, task in arrivals:
+            # The fleet may have been consumed by an earlier colonize task.
+            if self.game.get_fleet(fleet.id) is None:
+                continue
+            if task.kind == "colonize":
+                order = ColonizeOrder(
+                    fleet_id=fleet.id, planet_id=task.planet_id
+                )
+                validate, execute = self.validate_colonize_order, self._exec_colonize
+            elif task.kind == "transfer":
+                order = TransferCargoOrder(
+                    fleet_id=fleet.id,
+                    planet_id=task.planet_id,
+                    ironium=task.ironium,
+                    boranium=task.boranium,
+                    germanium=task.germanium,
+                    colonists=task.colonists,
+                )
+                validate, execute = self.validate_transfer_order, self._exec_transfer
+            else:
+                continue
+
+            error = validate(order, fleet.owner_id)
+            if error:
+                self.game.events.append(
+                    GameEvent(
+                        turn=self.game.turn,
+                        kind="waypoint_task_failed",
+                        text=f"{fleet.name} could not {task.kind} on arrival: {error}",
+                        player_id=fleet.owner_id,
+                        x=fleet.x,
+                        y=fleet.y,
+                    )
+                )
+                continue
+            message = execute(order, fleet.owner_id)
+            if task.kind == "transfer":
+                self.game.events.append(
+                    GameEvent(
+                        turn=self.game.turn,
+                        kind="transfer",
+                        text=message,
+                        player_id=fleet.owner_id,
+                        x=fleet.x,
+                        y=fleet.y,
+                    )
+                )
 
     def process_refueling(self) -> None:
         """Fleets in orbit of a friendly planet refuel to capacity."""
@@ -635,7 +702,8 @@ class TurnProcessor:
 
         Canonical phase order:
         1. Player orders (validated and applied per player, in player order)
-        2. Fleet movement (then free refuel at friendly planets)
+        2. Fleet movement (then free refuel at friendly planets, then any
+           colonize/transfer tasks on waypoints reached this turn)
         3. Combat where hostile fleets share a location
         4. Bombardment of undefended enemy planets
         5. Economy: mining -> research funding -> production
@@ -655,9 +723,10 @@ class TurnProcessor:
             result = self.process_orders(player_orders)
             results.append(result)
 
-        # 2. Movement (then free refuel at friendly planets)
-        self.process_movement()
+        # 2. Movement (then free refuel at friendly planets, then waypoint tasks)
+        arrivals = self.process_movement()
         self.process_refueling()
+        self.process_waypoint_tasks(arrivals)
 
         # 3. Combat
         combat.process_combat(self.game)

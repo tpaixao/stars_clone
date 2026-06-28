@@ -61,10 +61,20 @@ class ShipView(BaseModel):
     damage: int = 0
 
 
+class WaypointTask(BaseModel):
+    kind: Literal["colonize", "transfer"]
+    planet_id: int = 0
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+    colonists: int = 0
+
+
 class Waypoint(BaseModel):
     x: float
     y: float
     warp_speed: int = 6
+    task: Optional[WaypointTask] = None
 
 
 class FleetView(BaseModel):

@@ -16,6 +16,7 @@ export type GameMeta = components["schemas"]["GameMeta"];
 export type GameListEntry = components["schemas"]["GameListEntry"];
 export type OrdersDocument = components["schemas"]["OrdersDocument"];
 export type Order = OrdersDocument["orders"][number];
+export type WaypointTask = components["schemas"]["WaypointTask"];
 export type ProductionItem = components["schemas"]["ProductionItemModel"];
 export type CreateGameResponse = components["schemas"]["CreateGameResponse"];
 export type JoinGameResponse = components["schemas"]["JoinGameResponse"];
