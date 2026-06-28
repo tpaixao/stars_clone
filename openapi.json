@@ -653,6 +653,11 @@
       "title": "Is Colonizer",
       "default": false
      },
+     "mine_laying": {
+      "type": "integer",
+      "title": "Mine Laying",
+      "default": 0
+     },
      "available": {
       "type": "boolean",
       "title": "Available"
@@ -920,6 +925,11 @@
       "type": "boolean",
       "title": "Is Colonizer"
      },
+     "mine_laying": {
+      "type": "integer",
+      "title": "Mine Laying",
+      "default": 0
+     },
      "cost_resources": {
       "type": "integer",
       "title": "Cost Resources"
@@ -1064,6 +1074,11 @@
       "type": "boolean",
       "title": "Is Colonizer"
      },
+     "mine_laying": {
+      "type": "integer",
+      "title": "Mine Laying",
+      "default": 0
+     },
      "cost_resources": {
       "type": "integer",
       "title": "Cost Resources"
@@ -1202,6 +1217,11 @@
       "type": "array",
       "title": "Waypoints",
       "default": []
+     },
+     "laying_mines": {
+      "type": "boolean",
+      "title": "Laying Mines",
+      "default": false
      },
      "destination_x": {
       "anyOf": [
@@ -1474,6 +1494,30 @@
     ],
     "title": "JoinGameResponse"
    },
+   "LayMinesOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "lay_mines",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "active": {
+      "type": "boolean",
+      "title": "Active",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id"
+    ],
+    "title": "LayMinesOrderIn"
+   },
    "MergeOrderIn": {
     "properties": {
      "type": {
@@ -1500,6 +1544,44 @@
      "target_fleet_id"
     ],
     "title": "MergeOrderIn"
+   },
+   "MinefieldView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "owner_id": {
+      "type": "integer",
+      "title": "Owner Id"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "num_mines": {
+      "type": "integer",
+      "title": "Num Mines"
+     },
+     "radius": {
+      "type": "number",
+      "title": "Radius"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "owner_id",
+     "x",
+     "y",
+     "num_mines",
+     "radius"
+    ],
+    "title": "MinefieldView"
    },
    "MoveOrderIn": {
     "properties": {
@@ -1610,6 +1692,9 @@
          "$ref": "#/components/schemas/TransferOrderIn"
         },
         {
+         "$ref": "#/components/schemas/LayMinesOrderIn"
+        },
+        {
          "$ref": "#/components/schemas/ProductionOrderIn"
         },
         {
@@ -1628,6 +1713,7 @@
          "colonize": "#/components/schemas/ColonizeOrderIn",
          "create_design": "#/components/schemas/CreateDesignOrderIn",
          "delete_design": "#/components/schemas/DeleteDesignOrderIn",
+         "lay_mines": "#/components/schemas/LayMinesOrderIn",
          "merge": "#/components/schemas/MergeOrderIn",
          "move": "#/components/schemas/MoveOrderIn",
          "production": "#/components/schemas/ProductionOrderIn",
@@ -1981,6 +2067,14 @@
       },
       "type": "array",
       "title": "Known Planets",
+      "default": []
+     },
+     "minefields": {
+      "items": {
+       "$ref": "#/components/schemas/MinefieldView"
+      },
+      "type": "array",
+      "title": "Minefields",
       "default": []
      },
      "events": {

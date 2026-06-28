@@ -36,7 +36,7 @@ def cmd_new_game(args: argparse.Namespace) -> int:
     # Generate initial turn files for each player
     scanner = Scanner(game.ship_designs)
     for player in game.players:
-        scan_result = scanner.calculate_visibility(game.galaxy, game.fleets, player)
+        scan_result = scanner.calculate_visibility(game.galaxy, game.fleets, player, game.minefields)
         turn_path = output_path.parent / f"player_{player.id}_turn_{game.turn}.json"
         serializer.save_turn_result(game, player.id, scan_result, turn_path)
         print(f"Generated turn file for {player.name}: {turn_path}")
@@ -88,7 +88,7 @@ def cmd_process_turn(args: argparse.Namespace) -> int:
     # Generate turn result files
     scanner = Scanner(game.ship_designs)
     for player in game.players:
-        scan_result = scanner.calculate_visibility(game.galaxy, game.fleets, player)
+        scan_result = scanner.calculate_visibility(game.galaxy, game.fleets, player, game.minefields)
         turn_path = game_path.parent / f"player_{player.id}_turn_{game.turn}.json"
 
         # Find order results for this player
@@ -125,7 +125,7 @@ def cmd_show_state(args: argparse.Namespace) -> int:
 
     # Calculate visibility
     scanner = Scanner(game.ship_designs)
-    scan_result = scanner.calculate_visibility(game.galaxy, game.fleets, player)
+    scan_result = scanner.calculate_visibility(game.galaxy, game.fleets, player, game.minefields)
 
     # Show owned planets
     my_planets = [p for p in scan_result.visible_planets if p.owner_id == player.id]

@@ -243,6 +243,11 @@ export interface components {
              * @default false
              */
             is_colonizer: boolean;
+            /**
+             * Mine Laying
+             * @default 0
+             */
+            mine_laying: number;
             /** Available */
             available: boolean;
         };
@@ -369,6 +374,11 @@ export interface components {
             cargo_capacity: number;
             /** Is Colonizer */
             is_colonizer: boolean;
+            /**
+             * Mine Laying
+             * @default 0
+             */
+            mine_laying: number;
             /** Cost Resources */
             cost_resources: number;
             /** Cost Ironium */
@@ -442,6 +452,11 @@ export interface components {
             cargo_capacity: number;
             /** Is Colonizer */
             is_colonizer: boolean;
+            /**
+             * Mine Laying
+             * @default 0
+             */
+            mine_laying: number;
             /** Cost Resources */
             cost_resources: number;
             /** Cost Ironium */
@@ -491,6 +506,11 @@ export interface components {
              * @default []
              */
             waypoints: components["schemas"]["Waypoint"][];
+            /**
+             * Laying Mines
+             * @default false
+             */
+            laying_mines: boolean;
             /** Destination X */
             destination_x?: number | null;
             /** Destination Y */
@@ -586,6 +606,21 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** LayMinesOrderIn */
+        LayMinesOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "lay_mines";
+            /** Fleet Id */
+            fleet_id: number;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
         /** MergeOrderIn */
         MergeOrderIn: {
             /**
@@ -597,6 +632,21 @@ export interface components {
             fleet_ids: number[];
             /** Target Fleet Id */
             target_fleet_id: number;
+        };
+        /** MinefieldView */
+        MinefieldView: {
+            /** Id */
+            id: number;
+            /** Owner Id */
+            owner_id: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Num Mines */
+            num_mines: number;
+            /** Radius */
+            radius: number;
         };
         /** MoveOrderIn */
         MoveOrderIn: {
@@ -641,7 +691,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {
@@ -827,6 +877,11 @@ export interface components {
              * @default []
              */
             known_planets: components["schemas"]["PlanetView"][];
+            /**
+             * Minefields
+             * @default []
+             */
+            minefields: components["schemas"]["MinefieldView"][];
             /** Events */
             events: components["schemas"]["EventView"][];
             /** Order Results */

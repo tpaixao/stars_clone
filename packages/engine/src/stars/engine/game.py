@@ -9,6 +9,7 @@ from typing import Optional, List, Dict
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, ShipDesign
+from ..models.minefield import Minefield
 from ..models.player import Player
 from . import shipyard
 from .generator import GalaxyGenerator
@@ -23,9 +24,11 @@ class GameState:
     players: List[Player]
     fleets: List[Fleet]
     ship_designs: Dict[int, ShipDesign] = field(default_factory=dict)
+    minefields: List[Minefield] = field(default_factory=list)
     next_fleet_id: int = 1
     next_ship_id: int = 1
     next_design_id: int = 1
+    next_minefield_id: int = 1
     # Seeded RNG: ALL randomness during turn processing must come from here
     # so that same seed + same orders => identical game (replay/determinism).
     seed: int = 0
@@ -93,6 +96,23 @@ class GameState:
         did = self.next_design_id
         self.next_design_id += 1
         return did
+
+    def get_minefield(self, minefield_id: int) -> Optional[Minefield]:
+        """Get a minefield by ID."""
+        for minefield in self.minefields:
+            if minefield.id == minefield_id:
+                return minefield
+        return None
+
+    def add_minefield(self, minefield: Minefield) -> None:
+        """Add a minefield to the game."""
+        self.minefields.append(minefield)
+
+    def allocate_minefield_id(self) -> int:
+        """Get the next available minefield ID."""
+        mid = self.next_minefield_id
+        self.next_minefield_id += 1
+        return mid
 
 
 def create_new_game(

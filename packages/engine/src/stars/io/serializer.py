@@ -11,6 +11,7 @@ import random as _random
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint, WaypointTask
+from ..models.minefield import Minefield
 from ..models.player import Player, Race, default_tech_levels, default_research_progress
 from ..models.production import ProductionItem
 from ..models.orders import (
@@ -20,6 +21,7 @@ from ..models.orders import (
     MergeFleetOrder,
     ColonizeOrder,
     TransferCargoOrder,
+    LayMinesOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,
@@ -183,6 +185,7 @@ class Serializer:
             "y": fleet.y,
             "ships": [self.ship_to_dict(s) for s in fleet.ships],
             "waypoints": [self._waypoint_to_dict(w) for w in fleet.waypoints],
+            "laying_mines": fleet.laying_mines,
             "destination_x": first.x if first else None,
             "destination_y": first.y if first else None,
             "warp_speed": first.warp_speed if first else 0,
@@ -202,6 +205,7 @@ class Serializer:
             y=data["y"],
             ships=[self.dict_to_ship(s) for s in data.get("ships", [])],
             waypoints=self._waypoints_from_dict(data),
+            laying_mines=data.get("laying_mines", False),
         )
 
     @staticmethod
@@ -333,6 +337,7 @@ class Serializer:
             "shields": design.shields,
             "cargo_capacity": design.cargo_capacity,
             "is_colonizer": design.is_colonizer,
+            "mine_laying": design.mine_laying,
             "cost_resources": design.cost_resources,
             "cost_ironium": design.cost_ironium,
             "cost_boranium": design.cost_boranium,
@@ -364,6 +369,7 @@ class Serializer:
             shields=data.get("shields", 0),
             cargo_capacity=data.get("cargo_capacity", 0),
             is_colonizer=data.get("is_colonizer", False),
+            mine_laying=data.get("mine_laying", 0),
             cost_resources=data.get("cost_resources", 20),
             cost_ironium=data.get("cost_ironium", 0),
             cost_boranium=data.get("cost_boranium", 0),
@@ -413,7 +419,30 @@ class Serializer:
             "jammer_penalty": comp.jammer_penalty,
             "cargo": comp.cargo,
             "is_colonizer": comp.is_colonizer,
+            "mine_laying": comp.mine_laying,
         }
+
+    # --- Minefields ---
+
+    def minefield_to_dict(self, minefield: Minefield) -> Dict[str, Any]:
+        """Convert a minefield to a dictionary."""
+        return {
+            "id": minefield.id,
+            "owner_id": minefield.owner_id,
+            "x": minefield.x,
+            "y": minefield.y,
+            "num_mines": minefield.num_mines,
+        }
+
+    def dict_to_minefield(self, data: Dict[str, Any]) -> Minefield:
+        """Convert a dictionary to a minefield."""
+        return Minefield(
+            id=data["id"],
+            owner_id=data["owner_id"],
+            x=data["x"],
+            y=data["y"],
+            num_mines=data["num_mines"],
+        )
 
     # --- Game State ---
 
@@ -428,9 +457,11 @@ class Serializer:
                 str(k): self.design_to_dict(v)
                 for k, v in game.ship_designs.items()
             },
+            "minefields": [self.minefield_to_dict(m) for m in game.minefields],
             "next_fleet_id": game.next_fleet_id,
             "next_ship_id": game.next_ship_id,
             "next_design_id": game.next_design_id,
+            "next_minefield_id": game.next_minefield_id,
             "seed": game.seed,
             "rng_state": self._rng_state_to_json(game.rng),
             "status": game.status,
@@ -449,11 +480,21 @@ class Serializer:
                 int(k): self.dict_to_design(v)
                 for k, v in data.get("ship_designs", {}).items()
             },
+            minefields=[
+                self.dict_to_minefield(m) for m in data.get("minefields", [])
+            ],
             next_fleet_id=data.get("next_fleet_id", 1),
             next_ship_id=data.get("next_ship_id", 1),
             next_design_id=data.get(
                 "next_design_id",
                 max((int(k) for k in data.get("ship_designs", {})), default=0) + 1,
+            ),
+            next_minefield_id=data.get(
+                "next_minefield_id",
+                max(
+                    (m["id"] for m in data.get("minefields", [])), default=0
+                )
+                + 1,
             ),
             seed=data.get("seed", 0),
             status=data.get("status", "active"),
@@ -538,6 +579,12 @@ class Serializer:
                 "germanium": order.germanium,
                 "colonists": order.colonists,
             }
+        elif isinstance(order, LayMinesOrder):
+            return {
+                "type": "lay_mines",
+                "fleet_id": order.fleet_id,
+                "active": order.active,
+            }
         elif isinstance(order, SetProductionOrder):
             return {
                 "type": "production",
@@ -598,6 +645,11 @@ class Serializer:
                 germanium=data.get("germanium", 0),
                 colonists=data.get("colonists", 0),
             )
+        elif order_type == "lay_mines":
+            return LayMinesOrder(
+                fleet_id=data["fleet_id"],
+                active=data.get("active", True),
+            )
         elif order_type == "production":
             return SetProductionOrder(
                 planet_id=data["planet_id"],
@@ -653,6 +705,7 @@ class Serializer:
         """
         from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
+        from ..engine.minefields import minefield_radius
         from ..engine.research import cost_for_level
 
         player = game.get_player(player_id)
@@ -803,6 +856,14 @@ class Serializer:
                 if player
                 and p.id in player.known_planets
                 and p.id not in {vp.id for vp in scan_result.visible_planets}
+            ],
+            # Detected minefields (own + any enemy field a scanner reaches)
+            "minefields": [
+                {
+                    **self.minefield_to_dict(m),
+                    "radius": minefield_radius(m.num_mines),
+                }
+                for m in scan_result.visible_minefields
             ],
             "events": [self.event_to_dict(e) for e in (events or [])],
         }

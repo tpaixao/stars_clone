@@ -7,8 +7,10 @@ from typing import List, Set, Dict, Tuple
 
 from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, ShipDesign
+from ..models.minefield import Minefield
 from ..models.player import Player
 from . import rules
+from .minefields import minefield_radius
 
 
 @dataclass
@@ -20,6 +22,12 @@ class ScanResult:
     visible_fleets: List[Fleet]
     # Planet IDs that are known but not currently visible
     known_planet_ids: Set[int]
+    # Minefields the player can see (own + any detected in range)
+    visible_minefields: List[Minefield] = None
+
+    def __post_init__(self) -> None:
+        if self.visible_minefields is None:
+            self.visible_minefields = []
 
 
 class Scanner:
@@ -49,6 +57,7 @@ class Scanner:
         galaxy: Galaxy,
         fleets: List[Fleet],
         player: Player,
+        minefields: List[Minefield] = None,
     ) -> ScanResult:
         """Calculate what a player can see.
 
@@ -100,10 +109,24 @@ class Scanner:
                     visible_fleets.append(fleet)
                     break
 
+        # Minefields: own fields always visible; enemy fields detected when a
+        # scanner reaches their edge (range overlaps the field radius).
+        visible_minefields: List[Minefield] = []
+        for field in minefields or []:
+            if field.owner_id == player.id:
+                visible_minefields.append(field)
+                continue
+            reach = minefield_radius(field.num_mines)
+            for sx, sy, srange in scanner_sources:
+                if field.distance_to(sx, sy) <= srange + reach:
+                    visible_minefields.append(field)
+                    break
+
         return ScanResult(
             visible_planets=visible_planets,
             visible_fleets=visible_fleets,
             known_planet_ids=known_planet_ids,
+            visible_minefields=visible_minefields,
         )
 
     def update_player_knowledge(

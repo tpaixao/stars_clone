@@ -18,6 +18,8 @@ Strategy outline:
   and colonize on arrival
 - research construction until a colony design can exist, then weapons
 - enemy fleet near an owned planet -> nearest armed fleet responds
+- once an enemy is seen, builds a minelayer that sits at a planet laying a
+  defensive field; routes slow to a safe warp through known enemy fields
 """
 
 from __future__ import annotations
@@ -70,10 +72,44 @@ def _at(fleet: Dict[str, Any], planet: Dict[str, Any]) -> bool:
     return _dist(fleet["x"], fleet["y"], planet["x"], planet["y"]) <= 0.1
 
 
+def _fleet_has_minelayer(fleet: Dict[str, Any], designs: Dict[int, Dict[str, Any]]) -> bool:
+    return any(
+        designs.get(s["design_id"], {}).get("mine_laying", 0) > 0 for s in fleet["ships"]
+    )
+
+
+def _segment_point_dist(
+    x0: float, y0: float, x1: float, y1: float, px: float, py: float
+) -> float:
+    """Shortest distance from point (px,py) to the segment (x0,y0)->(x1,y1)."""
+    dx, dy = x1 - x0, y1 - y0
+    if dx == 0 and dy == 0:
+        return _dist(x0, y0, px, py)
+    t = ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    return _dist(x0 + t * dx, y0 + t * dy, px, py)
+
+
+def _safe_warp(
+    view: Dict[str, Any], x0: float, y0: float, x1: float, y1: float, base_warp: int
+) -> int:
+    """Clamp warp to a safe speed if the path crosses a known enemy minefield."""
+    if base_warp <= MINE_SAFE_WARP:
+        return base_warp
+    pid = view["player_id"]
+    for m in view.get("minefields", []):
+        if m.get("owner_id") == pid:
+            continue
+        if _segment_point_dist(x0, y0, x1, y1, m["x"], m["y"]) <= m.get("radius", 0):
+            return MINE_SAFE_WARP
+    return base_warp
+
+
 # --- template designer ---
 
 DESIGN_CAP = 16  # mirrors the engine's rules.DESIGN_CAP
 COLONISTS_PER_KT = 100  # contract constant (1 kT cargo = 100 colonists)
+MINE_SAFE_WARP = 4  # mirrors rules.MINE_SAFE_WARP — keep in sync
 
 # A move-order waypoint may carry an on-arrival task (contract shape):
 #   {"x", "y", "warp_speed", "task": {"kind": "colonize"|"transfer",
@@ -236,6 +272,44 @@ def _colonizer_recipe(
     return hull, fills, cargo
 
 
+def _minelayer_recipe(
+    view: Dict[str, Any]
+) -> Optional[Tuple[Dict[str, Any], List[Optional[int]], int]]:
+    """Greedy minelayer: a non-colony hull with a mechanical/general slot for
+    the Mine Dispenser. Returns (hull, slot_fills, mines/turn)."""
+    comps = _available_components(view)
+    engine = _best_engine(comps)
+    dispensers = [c for c in comps if c.get("mine_laying", 0) > 0]
+    if engine is None or not dispensers:
+        return None
+    disp = max(dispensers, key=lambda c: (c["mine_laying"], -c["id"]))
+    hulls = [
+        h
+        for h in _available_hulls(view)
+        if not h.get("requires_colonization_module")
+        and any(s in ("mechanical", "general") for s in h["slots"])
+    ]
+    if not hulls:
+        return None
+    hull = min(
+        hulls,
+        key=lambda h: (h["cost_resources"], h["id"]),  # cheapest viable carrier
+    )
+    fills: List[Optional[int]] = []
+    placed = False
+    for slot in hull["slots"]:
+        if slot == "engine":
+            fills.append(engine["id"])
+        elif slot in ("mechanical", "general") and not placed:
+            fills.append(disp["id"])
+            placed = True
+        else:
+            fills.append(None)
+    if not placed:
+        return None
+    return hull, fills, disp["mine_laying"]
+
+
 def _plan_design_orders(view: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Stage create_design orders when a strictly better recipe exists.
 
@@ -289,6 +363,20 @@ def _plan_design_orders(view: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "slot_fills": fills,
                 }
             )
+            capacity -= 1
+
+    minelayer = _minelayer_recipe(view)
+    if minelayer is not None and capacity > 0:
+        hull, fills, rate = minelayer
+        if not any(d.get("mine_laying", 0) > 0 for d in usable):
+            orders.append(
+                {
+                    "type": "create_design",
+                    "name": f"Minelayer M{rate}",
+                    "hull_id": hull["id"],
+                    "slot_fills": fills,
+                }
+            )
     return orders
 
 
@@ -331,22 +419,32 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         key=lambda d: (_design_attack(d), d["id"]),
         default=None,
     )
+    minelayer_design = max(
+        (d for d in usable_designs if d.get("mine_laying", 0) > 0),
+        key=lambda d: (d.get("mine_laying", 0), d["id"]),
+        default=None,
+    )
     scout_design = next(
         (
             d
             for d in sorted(usable_designs, key=lambda d: d["id"])
-            if _design_attack(d) == 0 and not d.get("is_colonizer")
+            if _design_attack(d) == 0
+            and not d.get("is_colonizer")
+            and d.get("mine_laying", 0) == 0
         ),
         None,
     )
 
     # --- classify fleets ---
     colony_fleets = [f for f in my_fleets if _fleet_has_colonizer(f, designs)]
+    minelayer_fleets = [f for f in my_fleets if _fleet_has_minelayer(f, designs)]
     armed_fleets = [f for f in my_fleets if _fleet_is_armed(f, designs)]
     scout_fleets = [
         f
         for f in my_fleets
-        if f not in colony_fleets and not _fleet_is_armed(f, designs)
+        if f not in colony_fleets
+        and f not in minelayer_fleets
+        and not _fleet_is_armed(f, designs)
     ]
 
     # --- threat response: enemy fleet near an owned planet ---
@@ -370,7 +468,14 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                     "fleet_id": defender["id"],
                     "destination_x": threatened["x"],
                     "destination_y": threatened["y"],
-                    "warp_speed": RESPONSE_WARP,
+                    "warp_speed": _safe_warp(
+                        view,
+                        defender["x"],
+                        defender["y"],
+                        threatened["x"],
+                        threatened["y"],
+                        RESPONSE_WARP,
+                    ),
                 }
             )
 
@@ -401,7 +506,14 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                             {
                                 "x": target["x"],
                                 "y": target["y"],
-                                "warp_speed": CRUISE_WARP,
+                                "warp_speed": _safe_warp(
+                                    view,
+                                    fleet["x"],
+                                    fleet["y"],
+                                    target["x"],
+                                    target["y"],
+                                    CRUISE_WARP,
+                                ),
                                 "task": {
                                     "kind": "colonize",
                                     "planet_id": target["id"],
@@ -446,9 +558,42 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                             "fleet_id": fleet["id"],
                             "destination_x": best_source["x"],
                             "destination_y": best_source["y"],
-                            "warp_speed": CRUISE_WARP,
+                            "warp_speed": _safe_warp(
+                                view,
+                                fleet["x"],
+                                fleet["y"],
+                                best_source["x"],
+                                best_source["y"],
+                                CRUISE_WARP,
+                            ),
                         }
                     )
+
+    # --- minelayers: sit at the nearest owned planet and lay a field ---
+    for fleet in minelayer_fleets:
+        if not my_planets:
+            break
+        base = min(
+            my_planets,
+            key=lambda p: (_dist(fleet["x"], fleet["y"], p["x"], p["y"]), p["id"]),
+        )
+        if _at(fleet, base):
+            if not fleet.get("laying_mines"):
+                orders.append(
+                    {"type": "lay_mines", "fleet_id": fleet["id"], "active": True}
+                )
+        elif not _is_moving(fleet):
+            orders.append(
+                {
+                    "type": "move",
+                    "fleet_id": fleet["id"],
+                    "destination_x": base["x"],
+                    "destination_y": base["y"],
+                    "warp_speed": _safe_warp(
+                        view, fleet["x"], fleet["y"], base["x"], base["y"], CRUISE_WARP
+                    ),
+                }
+            )
 
     # --- scouts: explore uncovered grid points ---
     galaxy = view.get("galaxy", {"width": 200, "height": 200})
@@ -476,7 +621,9 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                 "fleet_id": fleet["id"],
                 "destination_x": target[0],
                 "destination_y": target[1],
-                "warp_speed": CRUISE_WARP,
+                "warp_speed": _safe_warp(
+                    view, fleet["x"], fleet["y"], target[0], target[1], CRUISE_WARP
+                ),
             }
         )
 
@@ -494,6 +641,14 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         and colony_design
         and item.get("design_id") == colony_design["id"]
     )
+    have_minelayer = bool(minelayer_fleets) or any(
+        item["item_type"] == "ship"
+        and minelayer_design
+        and item.get("design_id") == minelayer_design["id"]
+        for p in my_planets
+        for item in p.get("production_queue", [])
+    )
+    want_minelayer = enemy_seen and minelayer_design is not None and not have_minelayer
     for planet in my_planets:
         if planet.get("production_queue"):
             continue
@@ -502,12 +657,21 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             colony_design=colony_design,
             warship_design=warship_design,
             scout_design=scout_design,
+            minelayer_design=minelayer_design,
             want_colony_ship=bool(colony_targets) and loaded_or_building_colony < 2,
+            want_minelayer=want_minelayer,
             enemy_seen=enemy_seen,
         )
         if items:
             if any(i["item_type"] == "ship" and colony_design and i.get("design_id") == colony_design["id"] for i in items):
                 loaded_or_building_colony += 1
+            if any(
+                i["item_type"] == "ship"
+                and minelayer_design
+                and i.get("design_id") == minelayer_design["id"]
+                for i in items
+            ):
+                want_minelayer = False  # one minelayer is enough
             orders.append(
                 {"type": "production", "planet_id": planet["id"], "items": items}
             )
@@ -543,7 +707,9 @@ def _plan_production(
     colony_design: Optional[Dict[str, Any]],
     warship_design: Optional[Dict[str, Any]],
     scout_design: Optional[Dict[str, Any]],
+    minelayer_design: Optional[Dict[str, Any]],
     want_colony_ship: bool,
+    want_minelayer: bool,
     enemy_seen: bool,
 ) -> List[Dict[str, Any]]:
     """Build order for one planet with an empty queue."""
@@ -571,6 +737,10 @@ def _plan_production(
     if want_colony_ship and colony_design is not None:
         items.append(
             {"item_type": "ship", "design_id": colony_design["id"], "quantity": 1}
+        )
+    elif want_minelayer and minelayer_design is not None:
+        items.append(
+            {"item_type": "ship", "design_id": minelayer_design["id"], "quantity": 1}
         )
     elif warship_design is not None and enemy_seen:
         items.append(

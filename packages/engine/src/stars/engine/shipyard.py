@@ -284,6 +284,12 @@ COMPONENTS: Dict[int, Component] = {
             cost_resources=15, cost_ironium=5, cost_boranium=2, cost_germanium=8,
             tech_requirements={"construction": 1},
         ),
+        Component(
+            id=26, name="Mine Dispenser", slot=SLOT_MECHANICAL,
+            mine_laying=40,
+            cost_resources=12, cost_ironium=8, cost_boranium=4,
+            tech_requirements={"construction": 2},
+        ),
     )
 }
 
@@ -358,6 +364,7 @@ def compile_design(
         shields=sum(c.shield for c in components),
         cargo_capacity=sum(c.cargo for c in components),
         is_colonizer=any(c.is_colonizer for c in components),
+        mine_laying=sum(c.mine_laying for c in components),
         cost_resources=hull.cost_resources + sum(c.cost_resources for c in components),
         cost_ironium=hull.cost_ironium + sum(c.cost_ironium for c in components),
         cost_boranium=hull.cost_boranium + sum(c.cost_boranium for c in components),

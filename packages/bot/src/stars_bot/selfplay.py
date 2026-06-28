@@ -24,7 +24,7 @@ def build_view(game: GameState, player_id: int, serializer: Serializer) -> dict:
     """Same fog-filtered view the server serves over HTTP."""
     scanner = Scanner(game.ship_designs)
     player = game.get_player(player_id)
-    scan = scanner.calculate_visibility(game.galaxy, game.fleets, player)
+    scan = scanner.calculate_visibility(game.galaxy, game.fleets, player, game.minefields)
     events = [
         e for e in game.events if e.player_id is None or e.player_id == player_id
     ]

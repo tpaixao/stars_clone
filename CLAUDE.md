@@ -11,6 +11,7 @@ packages/engine/src/stars/    stars-engine: pure-stdlib dataclasses, no deps
   models/        Planet, Fleet/Ship/ShipDesign, Player/Race, design.py
                  (Hull/Component + slot types), orders, events
   engine/        turn.py (9-phase TurnProcessor), economy.py, combat.py,
+                 minefields.py (laying/decay/strikes),
                  research.py, habitability.py, scanner.py (fog of war),
                  shipyard.py (hull/component catalogs, compile_design,
                  validate_design), generator.py,
@@ -101,9 +102,9 @@ cd web && npm run gen:api
   to empty orders on any bot/validation error.
 - Population is absolute colonists (not thousands). 1 kT cargo = 100
   colonists. Fleets refuel free in orbit of friendly planets.
-- The bot can't import the engine, so it mirrors two contract constants in
-  `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`) — keep them in sync
-  with `rules.py` if those ever change.
+- The bot can't import the engine, so it mirrors a few contract constants in
+  `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`, `MINE_SAFE_WARP = 4`)
+  — keep them in sync with `rules.py` if those ever change.
 - Designs are created during turn processing: a `create_design` staged this
   turn is buildable only next turn (the web designer shows it as PENDING).
 - Bot self-play finishing a game within 150 turns is seed-dependent (most
@@ -150,6 +151,11 @@ on-arrival `WaypointTask` (colonize/transfer) — executed in
 replaying the existing colonize/transfer handlers; standalone immediate
 colonize/transfer orders still work too. Combat has no fleeing and the armed
 winner kills unarmed survivors; torpedo accuracy is an expected-value
-multiplier (no per-shot rolls); no per-component battle damage. Post-MVP
-wishlist: diplomacy, minefields/stargates, LLM-driven opponents (the bot
-contract was designed for this).
+multiplier (no per-shot rolls); no per-component battle damage. Minefields
+exist (a `mine_laying` ship toggled via `LayMinesOrder` deposits a circular
+field while stationary; fleets crossing an enemy field above `MINE_SAFE_WARP`
+risk a damaging strike that halts them), but with simplifications: no active
+sweeping (fields only shrink by decay), a strike halts a fleet's future route
+yet it keeps the position reached that turn, and the hit is a single
+per-segment roll (not per-LY). Post-MVP wishlist: diplomacy, stargates,
+LLM-driven opponents (the bot contract was designed for this).

@@ -82,6 +82,7 @@ class Component:
     # Mechanical
     cargo: int = 0
     is_colonizer: bool = False
+    mine_laying: int = 0  # mines deposited per turn while laying
 
     def fits_slot(self, slot_type: str) -> bool:
         """Whether this component may be mounted in a slot of the given type."""

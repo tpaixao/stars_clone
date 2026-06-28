@@ -221,6 +221,28 @@ class TestOrdersAndTurns:
         assert resp.status_code == 422
         assert "not owned" in resp.json()["detail"]
 
+    def test_lay_mines_order_wired(self, client):
+        # The lay_mines order type flows through the schema union and the
+        # engine validator (the starter scout has no mine-laying ship).
+        game_id, alice, bob = create_two_human_game(client)
+        view_a = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        fleet = view_a["my_fleets"][0]
+
+        resp = client.put(
+            f"/api/games/{game_id}/orders",
+            json={
+                "turn": 1,
+                "orders": [
+                    {"type": "lay_mines", "fleet_id": fleet["id"], "active": True}
+                ],
+            },
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 422
+        assert "mine-laying" in resp.json()["detail"]
+
     def test_orders_replaceable_until_processed(self, client):
         game_id, alice, _ = create_two_human_game(client)
         for warp in (4, 6):

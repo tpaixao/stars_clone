@@ -71,6 +71,19 @@ class TransferCargoOrder:
 
 
 @dataclass
+class LayMinesOrder:
+    """Toggle a fleet's mine-laying mode.
+
+    While ``active`` and the fleet is stationary, it deposits its mine-laying
+    capacity into a minefield each turn until toggled off.
+    """
+
+    type: str = "lay_mines"
+    fleet_id: int = 0
+    active: bool = True
+
+
+@dataclass
 class SetProductionOrder:
     """Replace a planet's entire production queue."""
 
@@ -114,6 +127,7 @@ Order = Union[
     MergeFleetOrder,
     ColonizeOrder,
     TransferCargoOrder,
+    LayMinesOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,

@@ -57,5 +57,13 @@ TORPEDO_ACCURACY_MAX = 0.95
 BOMBARDMENT_KILL_FACTOR = 50  # colonists killed per point of attack
 DEFENSE_MITIGATION = 0.05  # bombardment divisor grows by this per defense
 
+# --- Minefields ---
+MINE_DECAY = 10  # mines a field loses per turn (no active sweeping yet)
+MINE_SAFE_WARP = 4  # travel at this warp or below to cross fields safely
+MINE_HIT_CHANCE_PER_LY = 0.03  # hit chance per LY traveled inside a field
+MINE_HIT_DAMAGE = 100  # armor damage dealt to the fleet on a strike
+MINE_RADIUS_PER_SQRT = 1.0  # field radius in LY = sqrt(num_mines) * this
+MINE_STRIKE_LOSS = 20  # mines a field loses when a fleet strikes it
+
 # --- Victory ---
 VICTORY_PLANET_FRACTION = 0.60  # own this fraction of all planets to win

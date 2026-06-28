@@ -85,10 +85,20 @@ class FleetView(BaseModel):
     y: float
     ships: List[ShipView]
     waypoints: List[Waypoint] = []
+    laying_mines: bool = False
     # First-leg scalars, kept for clients that track a single destination.
     destination_x: Optional[float] = None
     destination_y: Optional[float] = None
     warp_speed: int = 0
+
+
+class MinefieldView(BaseModel):
+    id: int
+    owner_id: int
+    x: float
+    y: float
+    num_mines: int
+    radius: float
 
 
 class RaceView(BaseModel):
@@ -120,6 +130,7 @@ class DesignStats(BaseModel):
     shields: int = 0
     cargo_capacity: int
     is_colonizer: bool
+    mine_laying: int = 0
     cost_resources: int
     cost_ironium: int
     cost_boranium: int
@@ -173,6 +184,7 @@ class ComponentView(BaseModel):
     jammer_penalty: float = 0.0
     cargo: int = 0
     is_colonizer: bool = False
+    mine_laying: int = 0
     available: bool
 
 
@@ -239,6 +251,12 @@ class TransferOrderIn(BaseModel):
     colonists: int = 0
 
 
+class LayMinesOrderIn(BaseModel):
+    type: Literal["lay_mines"]
+    fleet_id: int
+    active: bool = True
+
+
 class ProductionOrderIn(BaseModel):
     type: Literal["production"]
     planet_id: int
@@ -270,6 +288,7 @@ OrderIn = Annotated[
         MergeOrderIn,
         ColonizeOrderIn,
         TransferOrderIn,
+        LayMinesOrderIn,
         ProductionOrderIn,
         ResearchOrderIn,
         CreateDesignOrderIn,
@@ -371,6 +390,7 @@ class PlayerViewResponse(BaseModel):
     scanned_planets: List[PlanetView]
     scanned_fleets: List[FleetView]
     known_planets: List[PlanetView] = []
+    minefields: List[MinefieldView] = []
     events: List[EventView]
     order_results: Optional[List[OrderResultView]] = None
     staged_orders: Optional[Dict[str, Any]] = None

@@ -34,6 +34,7 @@ class ShipDesign:
     # Cargo (kT; colonists count against this via COLONISTS_PER_KT)
     cargo_capacity: int = 0
     is_colonizer: bool = False
+    mine_laying: int = 0  # mines deposited per turn while laying
     # Build cost
     cost_resources: int = 20
     cost_ironium: int = 0
@@ -111,6 +112,8 @@ class Fleet:
     # Movement: an ordered route. The active leg is waypoints[0], popped on
     # arrival; an empty list means the fleet is stationary.
     waypoints: List[Waypoint] = field(default_factory=list)
+    # When True and stationary, the fleet deposits mines every turn.
+    laying_mines: bool = False
 
     def distance_to(self, x: float, y: float) -> float:
         """Calculate distance to a point."""

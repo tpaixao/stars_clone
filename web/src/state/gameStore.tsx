@@ -61,6 +61,7 @@ export type Action =
     }
   | { type: "clear_waypoints"; fleetId: number }
   | { type: "stage_colonize"; fleetId: number; planetId: number }
+  | { type: "stage_lay_mines"; fleetId: number; active: boolean }
   | {
       type: "stage_transfer";
       fleetId: number;
@@ -196,6 +197,15 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           state.stagedOrders,
           (o) => o.type === "colonize" && o.fleet_id === action.fleetId,
           { type: "colonize", fleet_id: action.fleetId, planet_id: action.planetId },
+        ),
+      };
+    case "stage_lay_mines":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "lay_mines" && o.fleet_id === action.fleetId,
+          { type: "lay_mines", fleet_id: action.fleetId, active: action.active },
         ),
       };
     case "stage_transfer":

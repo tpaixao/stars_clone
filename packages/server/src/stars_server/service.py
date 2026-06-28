@@ -435,7 +435,7 @@ class GameService:
         scanner = Scanner(game.ship_designs)
         results_by_player = {r.player_id: r for r in (results or [])}
         for player in game.players:
-            scan = scanner.calculate_visibility(game.galaxy, game.fleets, player)
+            scan = scanner.calculate_visibility(game.galaxy, game.fleets, player, game.minefields)
             result = results_by_player.get(player.id)
             events = [
                 e

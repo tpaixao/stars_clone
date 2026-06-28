@@ -24,6 +24,10 @@ const COLORS = {
   moveLine: "#63b3ed",
   stagedLine: "#ecc94b",
   selection: "#ffffff",
+  mineOwn: "rgba(79, 209, 197, 0.10)",
+  mineOwnEdge: "rgba(79, 209, 197, 0.40)",
+  mineEnemy: "rgba(245, 101, 101, 0.10)",
+  mineEnemyEdge: "rgba(245, 101, 101, 0.45)",
 };
 
 export function StarMapCanvas() {
@@ -88,6 +92,20 @@ export function StarMapCanvas() {
           }
         }
       }
+    }
+
+    // Minefields (drawn under planets/fleets): own teal, enemy red
+    for (const m of view.minefields ?? []) {
+      const own = m.owner_id === view.player_id;
+      drawCircle(
+        ctx,
+        t,
+        m.x,
+        m.y,
+        m.radius,
+        own ? COLORS.mineOwn : COLORS.mineEnemy,
+        own ? COLORS.mineOwnEdge : COLORS.mineEnemyEdge,
+      );
     }
 
     // Planets: known (faint), scanned, own

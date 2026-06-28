@@ -17,6 +17,11 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const stagedMove = stagedOrders.find(
     (o) => o.type === "move" && o.fleet_id === fleet.id,
   );
+  const stagedMines = stagedOrders.find(
+    (o) => o.type === "lay_mines" && o.fleet_id === fleet.id,
+  );
+  const laying =
+    stagedMines?.type === "lay_mines" ? stagedMines.active : fleet.laying_mines;
 
   const cargo = fleet.ships.reduce(
     (acc, s) => ({
@@ -30,6 +35,9 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const fuel = fleet.ships.reduce((sum, s) => sum + s.fuel, 0);
   const hasColonizer = fleet.ships.some(
     (s) => designs.get(s.design_id)?.is_colonizer,
+  );
+  const hasMineLayer = fleet.ships.some(
+    (s) => (designs.get(s.design_id)?.mine_laying ?? 0) > 0,
   );
 
   // Co-located planets
@@ -241,6 +249,28 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                 Clear route
               </button>
             </div>
+          )}
+
+          {hasMineLayer && (
+            <>
+              <h4>Mines</h4>
+              <button
+                onClick={() =>
+                  dispatch({
+                    type: "stage_lay_mines",
+                    fleetId: fleet.id,
+                    active: !laying,
+                  })
+                }
+              >
+                {laying ? "Stop laying mines" : "Lay mines"}
+              </button>
+              <p className="muted">
+                {laying
+                  ? "Deposits mines each turn while stationary."
+                  : "Hold position to build a minefield."}
+              </p>
+            </>
           )}
 
           {hasColonizer && atUnownedPlanet && (

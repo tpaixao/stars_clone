@@ -13,6 +13,7 @@ from ..models.orders import (
     MergeFleetOrder,
     ColonizeOrder,
     TransferCargoOrder,
+    LayMinesOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,
@@ -22,7 +23,7 @@ from ..models.orders import (
 from ..models.fleet import Fleet, Ship, Waypoint, WaypointTask
 from ..models.player import RESEARCH_FIELDS
 from ..models.production import ITEM_TYPES
-from . import combat, economy, research, rules, shipyard
+from . import combat, economy, minefields, research, rules, shipyard
 from .game import GameState
 from .habitability import habitability
 from .scanner import Scanner
@@ -53,6 +54,8 @@ class TurnProcessor:
     def __init__(self, game: GameState):
         self.game = game
         self.scanner = Scanner(game.ship_designs)
+        # Move segments recorded by process_movement for the minefield phase.
+        self._move_segments: List[Tuple[Fleet, float, float, float, float, int]] = []
         # Order handler registry: type -> (validate(order, player_id) -> error | None,
         #                                  execute(order, player_id) -> success message)
         self._handlers = {
@@ -61,6 +64,7 @@ class TurnProcessor:
             MergeFleetOrder: (self.validate_merge_order, self._exec_merge),
             ColonizeOrder: (self.validate_colonize_order, self._exec_colonize),
             TransferCargoOrder: (self.validate_transfer_order, self._exec_transfer),
+            LayMinesOrder: (self.validate_lay_mines_order, self._exec_lay_mines),
             SetProductionOrder: (self.validate_production_order, self._exec_production),
             SetResearchOrder: (self.validate_research_order, self._exec_research),
             CreateDesignOrder: (self.validate_create_design_order, self._exec_create_design),
@@ -209,6 +213,19 @@ class TurnProcessor:
         used = fleet.get_cargo_used(rules.COLONISTS_PER_KT)
         if used + loaded_kt > capacity:
             return "Not enough cargo space in fleet"
+        return None
+
+    def validate_lay_mines_order(
+        self, order: LayMinesOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a lay-mines toggle order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        if order.active and minefields._fleet_mine_laying(self.game, fleet) <= 0:
+            return "Fleet has no mine-laying ship"
         return None
 
     def validate_production_order(
@@ -376,6 +393,11 @@ class TurnProcessor:
         )
         return f"Colonized {planet.name}"
 
+    def _exec_lay_mines(self, order: LayMinesOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        fleet.laying_mines = order.active
+        return "Laying mines" if order.active else "Stopped laying mines"
+
     def _exec_transfer(self, order: TransferCargoOrder, player_id: int) -> str:
         fleet = self.game.get_fleet(order.fleet_id)
         planet = self.game.galaxy.get_planet(order.planet_id)
@@ -518,9 +540,12 @@ class TurnProcessor:
         following turn; a fleet that can't afford a leg's fuel halts entirely.
 
         Returns the ``(fleet, task)`` pairs for waypoints reached this turn that
-        carry a task, in fleet order, for :meth:`process_waypoint_tasks`.
+        carry a task, in fleet order, for :meth:`process_waypoint_tasks`. Also
+        records each fleet's move segment in ``self._move_segments`` for the
+        minefield phase.
         """
         arrivals: List[Tuple[Fleet, WaypointTask]] = []
+        self._move_segments = []
         for fleet in self.game.fleets:
             if not fleet.is_moving():
                 continue
@@ -528,6 +553,7 @@ class TurnProcessor:
             wp = fleet.waypoints[0]
             distance = fleet.distance_to(wp.x, wp.y)
             max_distance = float(wp.warp_speed)  # LY per turn
+            start_x, start_y = fleet.x, fleet.y
 
             if distance <= max_distance:
                 # Arrive at the waypoint and pop it off the route
@@ -538,6 +564,9 @@ class TurnProcessor:
                 fleet.x = wp.x
                 fleet.y = wp.y
                 fleet.waypoints.pop(0)
+                self._move_segments.append(
+                    (fleet, start_x, start_y, fleet.x, fleet.y, wp.warp_speed)
+                )
                 if wp.task is not None:
                     arrivals.append((fleet, wp.task))
             else:
@@ -554,6 +583,9 @@ class TurnProcessor:
                     ratio = max_distance / distance
                     fleet.x += (wp.x - fleet.x) * ratio
                     fleet.y += (wp.y - fleet.y) * ratio
+                    self._move_segments.append(
+                        (fleet, start_x, start_y, fleet.x, fleet.y, wp.warp_speed)
+                    )
 
         return arrivals
 
@@ -688,6 +720,7 @@ class TurnProcessor:
                 self.game.galaxy,
                 self.game.fleets,
                 player,
+                self.game.minefields,
             )
             self.scanner.update_player_knowledge(player, scan_result)
 
@@ -703,7 +736,8 @@ class TurnProcessor:
         Canonical phase order:
         1. Player orders (validated and applied per player, in player order)
         2. Fleet movement (then free refuel at friendly planets, then any
-           colonize/transfer tasks on waypoints reached this turn)
+           colonize/transfer tasks on waypoints reached this turn, then
+           minefield strikes/laying/decay)
         3. Combat where hostile fleets share a location
         4. Bombardment of undefended enemy planets
         5. Economy: mining -> research funding -> production
@@ -727,6 +761,11 @@ class TurnProcessor:
         arrivals = self.process_movement()
         self.process_refueling()
         self.process_waypoint_tasks(arrivals)
+
+        # 2b. Minefields: strikes from this turn's movement, then laying, decay
+        minefields.process_mine_strikes(self.game, self._move_segments)
+        minefields.process_mine_laying(self.game)
+        minefields.process_mine_decay(self.game)
 
         # 3. Combat
         combat.process_combat(self.game)
