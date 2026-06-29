@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-ITEM_TYPES = ("mine", "factory", "defense", "ship")
+ITEM_TYPES = ("mine", "factory", "defense", "ship", "stargate")
 
 
 @dataclass

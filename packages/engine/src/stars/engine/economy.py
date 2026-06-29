@@ -106,6 +106,8 @@ def item_unit_cost(game: "GameState", item_type: str, design_id: Optional[int]) 
         return rules.FACTORY_COST
     if item_type == "defense":
         return rules.DEFENSE_COST
+    if item_type == "stargate":
+        return rules.STARGATE_COST
     if item_type == "ship":
         design = game.ship_designs[design_id]
         return (
@@ -181,6 +183,19 @@ def _complete_unit(
         return
     if item_type == "defense":
         planet.defenses += 1
+        return
+    if item_type == "stargate":
+        planet.has_stargate = True
+        game.events.append(
+            GameEvent(
+                turn=game.turn,
+                kind="stargate_built",
+                text=f"{planet.name} has built a stargate.",
+                player_id=planet.owner_id,
+                x=planet.x,
+                y=planet.y,
+            )
+        )
         return
 
     # Ship: spawn as a new single-ship fleet in orbit

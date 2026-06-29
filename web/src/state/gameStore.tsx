@@ -62,6 +62,7 @@ export type Action =
   | { type: "clear_waypoints"; fleetId: number }
   | { type: "stage_colonize"; fleetId: number; planetId: number }
   | { type: "stage_lay_mines"; fleetId: number; active: boolean }
+  | { type: "stage_gate_jump"; fleetId: number; targetPlanetId: number }
   | {
       type: "stage_transfer";
       fleetId: number;
@@ -206,6 +207,19 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           state.stagedOrders,
           (o) => o.type === "lay_mines" && o.fleet_id === action.fleetId,
           { type: "lay_mines", fleet_id: action.fleetId, active: action.active },
+        ),
+      };
+    case "stage_gate_jump":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "gate_jump" && o.fleet_id === action.fleetId,
+          {
+            type: "gate_jump",
+            fleet_id: action.fleetId,
+            target_planet_id: action.targetPlanetId,
+          },
         ),
       };
     case "stage_transfer":

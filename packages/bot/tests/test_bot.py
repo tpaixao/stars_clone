@@ -443,6 +443,42 @@ class TestTemplateDesigner:
         assert transfers and transfers[0]["colonists"] == 12_000
 
 
+class TestStargates:
+    def test_builds_stargate_when_tech_and_enemy_seen(self):
+        home = make_planet(1, owner_id=1, population=250_000)
+        view = make_view(
+            tech_levels={"weapons": 0, "propulsion": 4, "construction": 1, "electronics": 0},
+            my_planets=[home],
+            scanned_planets=[make_planet(9, x=70, y=70, owner_id=2)],  # enemy seen
+        )
+        doc = compute_orders(view)
+        prod = orders_of_type(doc, "production")
+        items = [i for o in prod for i in o["items"]]
+        assert any(i["item_type"] == "stargate" for i in items)
+
+    def test_no_stargate_without_propulsion_tech(self):
+        home = make_planet(1, owner_id=1, population=250_000)
+        view = make_view(
+            my_planets=[home],
+            scanned_planets=[make_planet(9, x=70, y=70, owner_id=2)],  # enemy seen
+        )
+        doc = compute_orders(view)
+        items = [i for o in orders_of_type(doc, "production") for i in o["items"]]
+        assert not any(i["item_type"] == "stargate" for i in items)
+
+    def test_gate_jumps_to_reinforce_threatened_world(self):
+        home = make_planet(1, x=10, y=10, owner_id=1, has_stargate=True)
+        front = make_planet(2, x=80, y=80, owner_id=1, has_stargate=True)
+        view = make_view(
+            my_planets=[home, front],
+            my_fleets=[make_fleet(5, design_id=4, x=10, y=10)],  # armed, at home gate
+            scanned_fleets=[make_fleet(9, design_id=4, x=80, y=80, owner_id=2)],
+        )
+        doc = compute_orders(view)
+        jumps = orders_of_type(doc, "gate_jump")
+        assert jumps == [{"type": "gate_jump", "fleet_id": 5, "target_planet_id": 2}]
+
+
 class TestDeterminism:
     def test_same_view_same_orders(self):
         home = make_planet(1, owner_id=1, population=250_000)

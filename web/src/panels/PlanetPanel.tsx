@@ -99,6 +99,7 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                 <td>
                   {planet.mines} mines · {planet.factories} factories ·{" "}
                   {planet.defenses} defenses
+                  {planet.has_stargate && " · stargate"}
                 </td>
               </tr>
             </>
@@ -147,6 +148,10 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
             <button onClick={() => addItem("mine")}>+ Mine</button>
             <button onClick={() => addItem("factory")}>+ Factory</button>
             <button onClick={() => addItem("defense")}>+ Defense</button>
+            {!planet.has_stargate &&
+              !queue.some((q) => q.item_type === "stargate") && (
+                <button onClick={() => addItem("stargate")}>+ Stargate</button>
+              )}
           </div>
           <div className="button-row wrap">
             {buildableShips.map((d) => (

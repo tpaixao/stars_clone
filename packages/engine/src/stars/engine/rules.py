@@ -65,5 +65,10 @@ MINE_HIT_DAMAGE = 100  # armor damage dealt to the fleet on a strike
 MINE_RADIUS_PER_SQRT = 1.0  # field radius in LY = sqrt(num_mines) * this
 MINE_STRIKE_LOSS = 20  # mines a field loses when a fleet strikes it
 
+# --- Stargates ---
+STARGATE_COST = (100, 20, 0, 40)  # resources, ironium, boranium, germanium
+STARGATE_RANGE = 150.0  # max LY between two gates for a jump
+STARGATE_TECH = {"propulsion": 4}  # tech required to build a stargate
+
 # --- Victory ---
 VICTORY_PLANET_FRACTION = 0.60  # own this fraction of all planets to win

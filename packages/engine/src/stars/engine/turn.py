@@ -14,6 +14,7 @@ from ..models.orders import (
     ColonizeOrder,
     TransferCargoOrder,
     LayMinesOrder,
+    GateJumpOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,
@@ -65,6 +66,7 @@ class TurnProcessor:
             ColonizeOrder: (self.validate_colonize_order, self._exec_colonize),
             TransferCargoOrder: (self.validate_transfer_order, self._exec_transfer),
             LayMinesOrder: (self.validate_lay_mines_order, self._exec_lay_mines),
+            GateJumpOrder: (self.validate_gate_jump_order, self._exec_gate_jump),
             SetProductionOrder: (self.validate_production_order, self._exec_production),
             SetResearchOrder: (self.validate_research_order, self._exec_research),
             CreateDesignOrder: (self.validate_create_design_order, self._exec_create_design),
@@ -228,6 +230,40 @@ class TurnProcessor:
             return "Fleet has no mine-laying ship"
         return None
 
+    def _orbiting_stargate(self, fleet: Fleet, player_id: int):
+        """The owned stargate planet the fleet is orbiting, or None."""
+        for planet in self.game.galaxy.planets:
+            if (
+                planet.owner_id == player_id
+                and planet.has_stargate
+                and fleet.distance_to(planet.x, planet.y) <= 0.1
+            ):
+                return planet
+        return None
+
+    def validate_gate_jump_order(
+        self, order: GateJumpOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a stargate jump order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        source = self._orbiting_stargate(fleet, player_id)
+        if source is None:
+            return "Fleet is not orbiting one of your stargates"
+        target = self.game.galaxy.get_planet(order.target_planet_id)
+        if target is None:
+            return f"Planet {order.target_planet_id} not found"
+        if target.id == source.id:
+            return "Target stargate is the fleet's current location"
+        if target.owner_id != player_id or not target.has_stargate:
+            return f"{target.name} is not one of your stargates"
+        if source.distance_to_planet(target) > rules.STARGATE_RANGE:
+            return f"{target.name} is out of stargate range"
+        return None
+
     def validate_production_order(
         self, order: SetProductionOrder, player_id: int
     ) -> Optional[str]:
@@ -249,6 +285,11 @@ class TurnProcessor:
                     return f"Ship design {item.design_id} not found"
                 if not shipyard.can_build(player, design):
                     return f"Cannot build {design.name}: not owned or tech requirements not met"
+            if item.item_type == "stargate":
+                if not shipyard.meets_tech(player, rules.STARGATE_TECH):
+                    return "Tech requirements not met for stargate"
+                if planet.has_stargate:
+                    return f"{planet.name} already has a stargate"
         return None
 
     def validate_research_order(
@@ -397,6 +438,24 @@ class TurnProcessor:
         fleet = self.game.get_fleet(order.fleet_id)
         fleet.laying_mines = order.active
         return "Laying mines" if order.active else "Stopped laying mines"
+
+    def _exec_gate_jump(self, order: GateJumpOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        target = self.game.galaxy.get_planet(order.target_planet_id)
+        fleet.x = target.x
+        fleet.y = target.y
+        fleet.waypoints.clear()
+        self.game.events.append(
+            GameEvent(
+                turn=self.game.turn,
+                kind="gate_jump",
+                text=f"{fleet.name} jumped through the stargate to {target.name}.",
+                player_id=player_id,
+                x=target.x,
+                y=target.y,
+            )
+        )
+        return f"Jumped to {target.name}"
 
     def _exec_transfer(self, order: TransferCargoOrder, player_id: int) -> str:
         fleet = self.game.get_fleet(order.fleet_id)

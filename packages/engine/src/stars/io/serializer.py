@@ -22,6 +22,7 @@ from ..models.orders import (
     ColonizeOrder,
     TransferCargoOrder,
     LayMinesOrder,
+    GateJumpOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,
@@ -58,6 +59,7 @@ class Serializer:
             "mines": planet.mines,
             "factories": planet.factories,
             "defenses": planet.defenses,
+            "has_stargate": planet.has_stargate,
             "surface_ironium": planet.surface_ironium,
             "surface_boranium": planet.surface_boranium,
             "surface_germanium": planet.surface_germanium,
@@ -87,6 +89,7 @@ class Serializer:
             mines=data.get("mines", 0),
             factories=data.get("factories", 0),
             defenses=data.get("defenses", 0),
+            has_stargate=data.get("has_stargate", False),
             surface_ironium=data.get("surface_ironium", 0),
             surface_boranium=data.get("surface_boranium", 0),
             surface_germanium=data.get("surface_germanium", 0),
@@ -585,6 +588,12 @@ class Serializer:
                 "fleet_id": order.fleet_id,
                 "active": order.active,
             }
+        elif isinstance(order, GateJumpOrder):
+            return {
+                "type": "gate_jump",
+                "fleet_id": order.fleet_id,
+                "target_planet_id": order.target_planet_id,
+            }
         elif isinstance(order, SetProductionOrder):
             return {
                 "type": "production",
@@ -649,6 +658,11 @@ class Serializer:
             return LayMinesOrder(
                 fleet_id=data["fleet_id"],
                 active=data.get("active", True),
+            )
+        elif order_type == "gate_jump":
+            return GateJumpOrder(
+                fleet_id=data["fleet_id"],
+                target_planet_id=data["target_planet_id"],
             )
         elif order_type == "production":
             return SetProductionOrder(
@@ -731,6 +745,7 @@ class Serializer:
                 d["mines"] = 0
                 d["factories"] = 0
                 d["defenses"] = 0
+                d["has_stargate"] = False
                 d["surface_ironium"] = 0
                 d["surface_boranium"] = 0
                 d["surface_germanium"] = 0

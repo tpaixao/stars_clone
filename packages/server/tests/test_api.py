@@ -243,6 +243,33 @@ class TestOrdersAndTurns:
         assert resp.status_code == 422
         assert "mine-laying" in resp.json()["detail"]
 
+    def test_gate_jump_order_wired(self, client):
+        # The gate_jump order type flows through the schema union and the
+        # engine validator (the starter fleet isn't orbiting a stargate).
+        game_id, alice, bob = create_two_human_game(client)
+        view_a = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        fleet = view_a["my_fleets"][0]
+        home_id = view_a["my_planets"][0]["id"]
+
+        resp = client.put(
+            f"/api/games/{game_id}/orders",
+            json={
+                "turn": 1,
+                "orders": [
+                    {
+                        "type": "gate_jump",
+                        "fleet_id": fleet["id"],
+                        "target_planet_id": home_id,
+                    }
+                ],
+            },
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 422
+        assert "stargate" in resp.json()["detail"]
+
     def test_orders_replaceable_until_processed(self, client):
         game_id, alice, _ = create_two_human_game(client)
         for warp in (4, 6):

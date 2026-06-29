@@ -20,6 +20,8 @@ Strategy outline:
 - enemy fleet near an owned planet -> nearest armed fleet responds
 - once an enemy is seen, builds a minelayer that sits at a planet laying a
   defensive field; routes slow to a safe warp through known enemy fields
+- with propulsion tech, builds stargates and gate-jumps defenders home to
+  reinforce a threatened gated world instantly
 """
 
 from __future__ import annotations
@@ -78,6 +80,15 @@ def _fleet_has_minelayer(fleet: Dict[str, Any], designs: Dict[int, Dict[str, Any
     )
 
 
+def _orbiting_own_gate(
+    fleet: Dict[str, Any], my_planets: List[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """The owned stargate planet the fleet is orbiting, or None."""
+    return next(
+        (p for p in my_planets if p.get("has_stargate") and _at(fleet, p)), None
+    )
+
+
 def _segment_point_dist(
     x0: float, y0: float, x1: float, y1: float, px: float, py: float
 ) -> float:
@@ -110,6 +121,8 @@ def _safe_warp(
 DESIGN_CAP = 16  # mirrors the engine's rules.DESIGN_CAP
 COLONISTS_PER_KT = 100  # contract constant (1 kT cargo = 100 colonists)
 MINE_SAFE_WARP = 4  # mirrors rules.MINE_SAFE_WARP — keep in sync
+STARGATE_RANGE = 150.0  # mirrors rules.STARGATE_RANGE — keep in sync
+STARGATE_PROPULSION_TECH = 4  # mirrors rules.STARGATE_TECH["propulsion"]
 
 # A move-order waypoint may carry an on-arrival task (contract shape):
 #   {"x", "y", "warp_speed", "task": {"kind": "colonize"|"transfer",
@@ -462,22 +475,40 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             key=lambda f: (_dist(f["x"], f["y"], threatened["x"], threatened["y"]), f["id"]),
         )
         if not _at(defender, threatened):
-            orders.append(
-                {
-                    "type": "move",
-                    "fleet_id": defender["id"],
-                    "destination_x": threatened["x"],
-                    "destination_y": threatened["y"],
-                    "warp_speed": _safe_warp(
-                        view,
-                        defender["x"],
-                        defender["y"],
-                        threatened["x"],
-                        threatened["y"],
-                        RESPONSE_WARP,
-                    ),
-                }
-            )
+            src_gate = _orbiting_own_gate(defender, my_planets)
+            if (
+                src_gate is not None
+                and threatened.get("has_stargate")
+                and _dist(
+                    src_gate["x"], src_gate["y"], threatened["x"], threatened["y"]
+                )
+                <= STARGATE_RANGE
+            ):
+                # Reinforce instantly through the stargate network.
+                orders.append(
+                    {
+                        "type": "gate_jump",
+                        "fleet_id": defender["id"],
+                        "target_planet_id": threatened["id"],
+                    }
+                )
+            else:
+                orders.append(
+                    {
+                        "type": "move",
+                        "fleet_id": defender["id"],
+                        "destination_x": threatened["x"],
+                        "destination_y": threatened["y"],
+                        "warp_speed": _safe_warp(
+                            view,
+                            defender["x"],
+                            defender["y"],
+                            threatened["x"],
+                            threatened["y"],
+                            RESPONSE_WARP,
+                        ),
+                    }
+                )
 
     # --- colony ships: load -> fly -> colonize ---
     available_targets = list(colony_targets)
@@ -649,6 +680,15 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         for item in p.get("production_queue", [])
     )
     want_minelayer = enemy_seen and minelayer_design is not None and not have_minelayer
+    gate_tech_met = (
+        view.get("tech_levels", {}).get("propulsion", 0) >= STARGATE_PROPULSION_TECH
+    )
+    building_stargate = any(
+        item["item_type"] == "stargate"
+        for p in my_planets
+        for item in p.get("production_queue", [])
+    )
+    want_stargate = enemy_seen and gate_tech_met and not building_stargate
     for planet in my_planets:
         if planet.get("production_queue"):
             continue
@@ -660,6 +700,7 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             minelayer_design=minelayer_design,
             want_colony_ship=bool(colony_targets) and loaded_or_building_colony < 2,
             want_minelayer=want_minelayer,
+            want_stargate=want_stargate and not planet.get("has_stargate"),
             enemy_seen=enemy_seen,
         )
         if items:
@@ -672,6 +713,8 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                 for i in items
             ):
                 want_minelayer = False  # one minelayer is enough
+            if any(i["item_type"] == "stargate" for i in items):
+                want_stargate = False  # build one gate at a time
             orders.append(
                 {"type": "production", "planet_id": planet["id"], "items": items}
             )
@@ -710,6 +753,7 @@ def _plan_production(
     minelayer_design: Optional[Dict[str, Any]],
     want_colony_ship: bool,
     want_minelayer: bool,
+    want_stargate: bool,
     enemy_seen: bool,
 ) -> List[Dict[str, Any]]:
     """Build order for one planet with an empty queue."""
@@ -733,6 +777,9 @@ def _plan_production(
 
     if enemy_seen and planet["defenses"] < 2:
         items.append({"item_type": "defense", "quantity": 2 - planet["defenses"]})
+
+    if want_stargate and not planet.get("has_stargate"):
+        items.append({"item_type": "stargate", "quantity": 1})
 
     if want_colony_ship and colony_design is not None:
         items.append(

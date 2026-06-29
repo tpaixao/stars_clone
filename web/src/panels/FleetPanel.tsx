@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { FleetView, WaypointTask } from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
+const STARGATE_RANGE = 150; // mirrors rules.STARGATE_RANGE — keep in sync
+
 export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const { view, stagedOrders, targetingFleetId } = useGameState();
   const dispatch = useGameDispatch();
@@ -22,6 +24,9 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   );
   const laying =
     stagedMines?.type === "lay_mines" ? stagedMines.active : fleet.laying_mines;
+  const stagedJump = stagedOrders.find(
+    (o) => o.type === "gate_jump" && o.fleet_id === fleet.id,
+  );
 
   const cargo = fleet.ships.reduce(
     (acc, s) => ({
@@ -56,6 +61,17 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   ];
   const planetAtWaypoint = (px: number, py: number) =>
     allKnownPlanets.find((p) => Math.hypot(p.x - px, p.y - py) <= 0.1);
+
+  // Stargate jump: from an owned gated planet to another within range.
+  const sourceGate = atOwnPlanet && atOwnPlanet.has_stargate ? atOwnPlanet : null;
+  const gateTargets = sourceGate
+    ? view.my_planets.filter(
+        (p) =>
+          p.has_stargate &&
+          p.id !== sourceGate.id &&
+          Math.hypot(p.x - sourceGate.x, p.y - sourceGate.y) <= STARGATE_RANGE,
+      )
+    : [];
 
   // Per-design row label: name + hull; enemy designs render "stats unknown"
   // until met in battle (the battle-scan rule redacts them to zeros)
@@ -270,6 +286,35 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                   ? "Deposits mines each turn while stationary."
                   : "Hold position to build a minefield."}
               </p>
+            </>
+          )}
+
+          {sourceGate && gateTargets.length > 0 && (
+            <>
+              <h4>Stargate</h4>
+              <div className="button-row wrap">
+                {gateTargets.map((p) => {
+                  const selected =
+                    stagedJump?.type === "gate_jump" &&
+                    stagedJump.target_planet_id === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      disabled={selected}
+                      onClick={() =>
+                        dispatch({
+                          type: "stage_gate_jump",
+                          fleetId: fleet.id,
+                          targetPlanetId: p.id,
+                        })
+                      }
+                    >
+                      {selected ? "✓ " : "Jump to "}
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
             </>
           )}
 

@@ -84,6 +84,19 @@ class LayMinesOrder:
 
 
 @dataclass
+class GateJumpOrder:
+    """Instantly jump a fleet between two friendly stargate planets.
+
+    The fleet must be orbiting an owned stargate planet; the target must be
+    another owned stargate planet within range. No fuel cost.
+    """
+
+    type: str = "gate_jump"
+    fleet_id: int = 0
+    target_planet_id: int = 0
+
+
+@dataclass
 class SetProductionOrder:
     """Replace a planet's entire production queue."""
 
@@ -128,6 +141,7 @@ Order = Union[
     ColonizeOrder,
     TransferCargoOrder,
     LayMinesOrder,
+    GateJumpOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,

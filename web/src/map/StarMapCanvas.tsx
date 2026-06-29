@@ -28,6 +28,7 @@ const COLORS = {
   mineOwnEdge: "rgba(79, 209, 197, 0.40)",
   mineEnemy: "rgba(245, 101, 101, 0.10)",
   mineEnemyEdge: "rgba(245, 101, 101, 0.45)",
+  stargateRing: "rgba(246, 224, 94, 0.85)",
 };
 
 export function StarMapCanvas() {
@@ -114,6 +115,13 @@ export function StarMapCanvas() {
       drawPlanet(ctx, t, p, p.owner_id != null ? COLORS.enemy : COLORS.unowned);
     }
     for (const p of view.my_planets) drawPlanet(ctx, t, p, COLORS.own);
+
+    // Stargate marker: a gold ring around any visible gated planet
+    for (const p of [...view.my_planets, ...view.scanned_planets]) {
+      if (p.has_stargate) {
+        drawCircle(ctx, t, p.x, p.y, 4, "rgba(0,0,0,0)", COLORS.stargateRing);
+      }
+    }
 
     // Fleets as triangles
     for (const f of view.scanned_fleets) drawFleet(ctx, t, f, COLORS.enemy);

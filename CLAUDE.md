@@ -103,8 +103,9 @@ cd web && npm run gen:api
 - Population is absolute colonists (not thousands). 1 kT cargo = 100
   colonists. Fleets refuel free in orbit of friendly planets.
 - The bot can't import the engine, so it mirrors a few contract constants in
-  `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`, `MINE_SAFE_WARP = 4`)
-  — keep them in sync with `rules.py` if those ever change.
+  `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`, `MINE_SAFE_WARP = 4`,
+  `STARGATE_RANGE = 150`) — keep them in sync with `rules.py` if those ever
+  change. (The web client mirrors `STARGATE_RANGE` in `FleetPanel.tsx` too.)
 - Designs are created during turn processing: a `create_design` staged this
   turn is buildable only next turn (the web designer shows it as PENDING).
 - Bot self-play finishing a game within 150 turns is seed-dependent (most
@@ -157,5 +158,11 @@ field while stationary; fleets crossing an enemy field above `MINE_SAFE_WARP`
 risk a damaging strike that halts them), but with simplifications: no active
 sweeping (fields only shrink by decay), a strike halts a fleet's future route
 yet it keeps the position reached that turn, and the hit is a single
-per-segment roll (not per-LY). Post-MVP wishlist: diplomacy, stargates,
-LLM-driven opponents (the bot contract was designed for this).
+per-segment roll (not per-LY). Stargates exist too (a `"stargate"` production
+item builds a planetary gate; `GateJumpOrder` teleports a fleet instantly
+between two friendly gated planets within `STARGATE_RANGE`, refueling free on
+arrival), with simplifications: both endpoints must be owned by the jumper (no
+allied gates — no diplomacy), the range cap is the only limit (no ship-mass
+cap / overgating damage), and one gate per planet. Post-MVP wishlist:
+diplomacy, mine sweeping, LLM-driven opponents (the bot contract was designed
+for this).

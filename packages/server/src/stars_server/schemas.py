@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 
 class ProductionItemModel(BaseModel):
-    item_type: Literal["mine", "factory", "defense", "ship"]
+    item_type: Literal["mine", "factory", "defense", "ship", "stargate"]
     quantity: int = 1
     design_id: Optional[int] = None
     progress: int = 0
@@ -38,6 +38,7 @@ class PlanetView(BaseModel):
     mines: int = 0
     factories: int = 0
     defenses: int = 0
+    has_stargate: bool = False
     surface_ironium: int = 0
     surface_boranium: int = 0
     surface_germanium: int = 0
@@ -257,6 +258,12 @@ class LayMinesOrderIn(BaseModel):
     active: bool = True
 
 
+class GateJumpOrderIn(BaseModel):
+    type: Literal["gate_jump"]
+    fleet_id: int
+    target_planet_id: int
+
+
 class ProductionOrderIn(BaseModel):
     type: Literal["production"]
     planet_id: int
@@ -289,6 +296,7 @@ OrderIn = Annotated[
         ColonizeOrderIn,
         TransferOrderIn,
         LayMinesOrderIn,
+        GateJumpOrderIn,
         ProductionOrderIn,
         ResearchOrderIn,
         CreateDesignOrderIn,

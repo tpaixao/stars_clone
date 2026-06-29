@@ -556,6 +556,18 @@ export interface components {
             /** Players */
             players: components["schemas"]["PlayerMeta"][];
         };
+        /** GateJumpOrderIn */
+        GateJumpOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "gate_jump";
+            /** Fleet Id */
+            fleet_id: number;
+            /** Target Planet Id */
+            target_planet_id: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -691,7 +703,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {
@@ -737,6 +749,11 @@ export interface components {
              * @default 0
              */
             defenses: number;
+            /**
+             * Has Stargate
+             * @default false
+             */
+            has_stargate: boolean;
             /**
              * Surface Ironium
              * @default 0
@@ -926,7 +943,7 @@ export interface components {
              * Item Type
              * @enum {string}
              */
-            item_type: "mine" | "factory" | "defense" | "ship";
+            item_type: "mine" | "factory" | "defense" | "ship" | "stargate";
             /**
              * Quantity
              * @default 1

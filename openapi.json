@@ -1354,6 +1354,30 @@
     ],
     "title": "GameMeta"
    },
+   "GateJumpOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "gate_jump",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "target_planet_id": {
+      "type": "integer",
+      "title": "Target Planet Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "target_planet_id"
+    ],
+    "title": "GateJumpOrderIn"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -1695,6 +1719,9 @@
          "$ref": "#/components/schemas/LayMinesOrderIn"
         },
         {
+         "$ref": "#/components/schemas/GateJumpOrderIn"
+        },
+        {
          "$ref": "#/components/schemas/ProductionOrderIn"
         },
         {
@@ -1713,6 +1740,7 @@
          "colonize": "#/components/schemas/ColonizeOrderIn",
          "create_design": "#/components/schemas/CreateDesignOrderIn",
          "delete_design": "#/components/schemas/DeleteDesignOrderIn",
+         "gate_jump": "#/components/schemas/GateJumpOrderIn",
          "lay_mines": "#/components/schemas/LayMinesOrderIn",
          "merge": "#/components/schemas/MergeOrderIn",
          "move": "#/components/schemas/MoveOrderIn",
@@ -1807,6 +1835,11 @@
       "type": "integer",
       "title": "Defenses",
       "default": 0
+     },
+     "has_stargate": {
+      "type": "boolean",
+      "title": "Has Stargate",
+      "default": false
      },
      "surface_ironium": {
       "type": "integer",
@@ -2204,7 +2237,8 @@
        "mine",
        "factory",
        "defense",
-       "ship"
+       "ship",
+       "stargate"
       ],
       "title": "Item Type"
      },
