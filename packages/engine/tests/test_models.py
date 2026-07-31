@@ -76,21 +76,48 @@ class TestFleet:
         assert fleet.is_moving()
 
     def test_fuel_cost(self):
-        """Test fuel cost calculation (worst warp efficiency in the fleet)."""
+        """Fuel = distance * usage[warp] * (mass + cargo kT) / divisor per ship."""
+        curve = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
         designs = {
-            1: ShipDesign(id=1, name="Efficient", warp_efficiency=0.5),
-            2: ShipDesign(id=2, name="Thirsty", warp_efficiency=1.0),
+            1: ShipDesign(id=1, name="Light", mass=100, fuel_usage=curve),
+            2: ShipDesign(
+                id=2,
+                name="Heavy",
+                mass=400,
+                fuel_usage=tuple(2 * u for u in curve),
+            ),
         }
         fleet = Fleet(
             id=1, name="Test", owner_id=1, x=0, y=0,
             ships=[Ship(id=1, design_id=1)],
         )
 
-        # Fuel = distance * warp^2 / 10 * efficiency
-        assert fleet.get_fuel_cost(10, 6, designs) == 18  # 10 * 36 / 10 * 0.5
-        # Adding a thirstier ship drags the whole fleet to its efficiency
+        # 100 LY at warp 6: 100 * 60 * 100 / 25000 = 24
+        assert fleet.get_fuel_cost(100, 6, designs) == 24
+        # A second, heavier and thirstier ship pays its own way on top:
+        # 100 * 120 * 400 / 25000 = 192 -> 216 total
         fleet.ships.append(Ship(id=2, design_id=2))
-        assert fleet.get_fuel_cost(10, 6, designs) == 36  # 10 * 36 / 10 * 1.0
+        assert fleet.get_fuel_cost(100, 6, designs) == 216
+
+    def test_fuel_cost_counts_cargo_mass(self):
+        curve = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
+        designs = {1: ShipDesign(id=1, name="Freighter", mass=100, fuel_usage=curve)}
+        fleet = Fleet(
+            id=1, name="Test", owner_id=1, x=0, y=0,
+            # 50 kT of minerals + 5000 colonists (50 kT) doubles the mass
+            ships=[Ship(id=1, design_id=1, cargo_ironium=50, cargo_colonists=5000)],
+        )
+        assert fleet.get_fuel_cost(100, 6, designs) == 48
+
+    def test_ramscoop_travels_free_at_low_warp(self):
+        scoop = (0, 0, 0, 0, 35, 120, 175, 235, 360, 420)
+        designs = {1: ShipDesign(id=1, name="Scoop", mass=100, fuel_usage=scoop)}
+        fleet = Fleet(
+            id=1, name="Test", owner_id=1, x=0, y=0,
+            ships=[Ship(id=1, design_id=1)],
+        )
+        assert fleet.get_fuel_cost(100, 4, designs) == 0
+        assert fleet.get_fuel_cost(100, 5, designs) > 0
 
     def test_consume_fuel(self):
         """Test fuel consumption across ships."""

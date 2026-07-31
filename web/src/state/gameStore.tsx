@@ -80,6 +80,16 @@ export type Action =
       germanium: number;
       colonists: number;
     }
+  | {
+      type: "stage_fleet_transfer";
+      fleetId: number;
+      targetFleetId: number;
+      ironium: number;
+      boranium: number;
+      germanium: number;
+      colonists: number;
+      fuel: number;
+    }
   | { type: "stage_production"; planetId: number; items: ProductionItem[] }
   | { type: "stage_research"; field: string; budgetPct: number }
   | {
@@ -281,6 +291,27 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
             boranium: action.boranium,
             germanium: action.germanium,
             colonists: action.colonists,
+          },
+        ),
+      };
+    case "stage_fleet_transfer":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) =>
+            o.type === "fleet_transfer" &&
+            o.fleet_id === action.fleetId &&
+            o.target_fleet_id === action.targetFleetId,
+          {
+            type: "fleet_transfer",
+            fleet_id: action.fleetId,
+            target_fleet_id: action.targetFleetId,
+            ironium: action.ironium,
+            boranium: action.boranium,
+            germanium: action.germanium,
+            colonists: action.colonists,
+            fuel: action.fuel,
           },
         ),
       };

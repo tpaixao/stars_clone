@@ -122,6 +122,8 @@ class DesignStats(BaseModel):
     fuel_capacity: int
     scanner_range: float
     warp_efficiency: float
+    mass: int = 0
+    fuel_usage: List[int] = []
     beam_attack: int = 0
     torpedo_attack: int = 0
     torpedo_accuracy: float = 0.0
@@ -154,6 +156,7 @@ class HullView(BaseModel):
     base_armor: int
     base_fuel: int
     base_scanner: float
+    mass: int = 0
     slots: List[SlotType]
     cost_resources: int
     cost_ironium: int
@@ -173,8 +176,10 @@ class ComponentView(BaseModel):
     cost_boranium: int
     cost_germanium: int
     tech_requirements: Dict[str, int]
+    mass: int = 0
     warp_efficiency: float = 0.0
     fuel_bonus: int = 0
+    fuel_usage: List[int] = []
     kind: Literal["", "beam", "torpedo"] = ""
     attack: int = 0
     accuracy: float = 0.0
@@ -252,6 +257,19 @@ class TransferOrderIn(BaseModel):
     colonists: int = 0
 
 
+class FleetTransferOrderIn(BaseModel):
+    """Fuel/cargo between co-located own fleets; positive = give to target."""
+
+    type: Literal["fleet_transfer"]
+    fleet_id: int
+    target_fleet_id: int
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+    colonists: int = 0
+    fuel: int = 0
+
+
 class LayMinesOrderIn(BaseModel):
     type: Literal["lay_mines"]
     fleet_id: int
@@ -302,6 +320,7 @@ OrderIn = Annotated[
         MergeOrderIn,
         ColonizeOrderIn,
         TransferOrderIn,
+        FleetTransferOrderIn,
         LayMinesOrderIn,
         GateJumpOrderIn,
         ProductionOrderIn,

@@ -104,8 +104,9 @@ cd web && npm run gen:api
   colonists. Fleets refuel free in orbit of friendly planets.
 - The bot can't import the engine, so it mirrors a few contract constants in
   `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`, `MINE_SAFE_WARP = 4`,
-  `STARGATE_RANGE = 150`) — keep them in sync with `rules.py` if those ever
-  change. (The web client mirrors `STARGATE_RANGE` in `FleetPanel.tsx` too.)
+  `STARGATE_RANGE = 150`, `FUEL_COST_DIVISOR = 25000`) — keep them in sync
+  with `rules.py` if those ever change. (The web client mirrors
+  `STARGATE_RANGE` in `FleetPanel.tsx` too.)
 - Designs are created during turn processing: a `create_design` staged this
   turn is buildable only next turn (the web designer shows it as PENDING).
 - Bot self-play finishing a game within 150 turns is seed-dependent (most
@@ -134,9 +135,13 @@ cd web && npm run gen:api
 - The view carries the full `hulls` and `components` catalogs, each entry
   with an `available` flag (tech met) — clients and the bot build designer
   UIs/recipes from these instead of hardcoding the catalogs.
-- Fleet fuel cost = `distance * warp² / 10 * worst warp_efficiency` among
-  the fleet's ships (lower efficiency is better; engines are
-  propulsion-gated).
+- Movement is `warp²` LY/turn (original Stars! speeds). A fleet passes
+  through taskless waypoints with turn-time to spare; a task waypoint ends
+  its turn. Fuel per ship = `distance * engine usage[warp] * (design mass +
+  cargo kT) / FUEL_COST_DIVISOR`; per-warp usage curves live on engine
+  components in shipyard.py (zero entries = ramscoop-free travel, e.g. the
+  Fuel Mizer ≤ warp 4). Running dry drifts the fleet as far as its tanks
+  allow, clears the route, and emits a `fuel_exhausted` event.
 - `POST /api/games/{id}/preview-design` compiles/validates a prospective
   design server-side; the web designer renders its output verbatim (never
   re-implement compile math client-side).
@@ -147,7 +152,8 @@ cd web && npm run gen:api
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 
 Everyone hostile, no diplomacy; fleets follow a multi-waypoint route
-(`Fleet.waypoints`, one leg per turn, per-leg warp). A waypoint may carry an
+(`Fleet.waypoints`, warp² LY/turn with continuation through taskless
+waypoints, per-leg warp). A waypoint may carry an
 on-arrival `WaypointTask` (colonize/transfer) — executed in
 `TurnProcessor.process_waypoint_tasks` after movement, before combat, by
 replaying the existing colonize/transfer handlers; standalone immediate

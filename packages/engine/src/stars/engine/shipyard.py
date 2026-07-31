@@ -35,6 +35,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=1,
             name="Scout",
+            mass=8,
             base_armor=10,
             base_fuel=50,
             slots=(SLOT_ENGINE, SLOT_ELECTRONICS, SLOT_GENERAL),
@@ -46,6 +47,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=2,
             name="Colony",
+            mass=20,
             base_armor=20,
             base_fuel=150,
             slots=(SLOT_ENGINE, SLOT_MECHANICAL, SLOT_GENERAL),
@@ -59,6 +61,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=3,
             name="Freighter",
+            mass=25,
             base_armor=30,
             base_fuel=200,
             slots=(SLOT_ENGINE, SLOT_MECHANICAL, SLOT_MECHANICAL, SLOT_GENERAL),
@@ -71,6 +74,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=4,
             name="Frigate",
+            mass=12,
             base_armor=40,
             base_fuel=100,
             slots=(SLOT_ENGINE, SLOT_WEAPON, SLOT_WEAPON, SLOT_DEFENSE, SLOT_GENERAL),
@@ -83,6 +87,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=5,
             name="Destroyer",
+            mass=30,
             base_armor=80,
             base_fuel=150,
             slots=(
@@ -103,6 +108,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=6,
             name="Cruiser",
+            mass=90,
             base_armor=200,
             base_fuel=250,
             slots=(
@@ -132,38 +138,52 @@ HULLS: Dict[int, Hull] = {
 COMPONENTS: Dict[int, Component] = {
     c.id: c
     for c in (
-        # Engines (propulsion-gated; efficiency multiplies fuel cost, lower = better)
+        # Engines (propulsion-gated). fuel_usage is the per-warp burn factor
+        # (index = warp-1; 0 = free travel); warp_efficiency stays as the
+        # legacy fallback multiplier for saves without curves.
         Component(
-            id=1, name="Settler's Delight", slot=SLOT_ENGINE,
+            id=1, name="Settler's Delight", mass=2, slot=SLOT_ENGINE,
             warp_efficiency=1.0,
+            fuel_usage=(10, 25, 45, 70, 100, 140, 200, 280, 380, 500),
             cost_resources=4, cost_ironium=2, cost_germanium=2,
         ),
         Component(
-            id=2, name="Long Hump 6", slot=SLOT_ENGINE,
+            id=2, name="Long Hump 6", mass=9, slot=SLOT_ENGINE,
             warp_efficiency=0.85, fuel_bonus=20,
+            fuel_usage=(5, 15, 30, 50, 75, 105, 150, 210, 290, 390),
             cost_resources=8, cost_ironium=4, cost_germanium=3,
             tech_requirements={"propulsion": 1},
         ),
         Component(
-            id=3, name="Daddy Long Legs", slot=SLOT_ENGINE,
+            id=3, name="Daddy Long Legs", mass=13, slot=SLOT_ENGINE,
             warp_efficiency=0.70, fuel_bonus=40,
+            fuel_usage=(5, 12, 22, 36, 55, 80, 110, 150, 200, 270),
             cost_resources=16, cost_ironium=8, cost_germanium=6,
             tech_requirements={"propulsion": 3},
         ),
         Component(
-            id=4, name="Trans-Galactic Drive", slot=SLOT_ENGINE,
+            id=4, name="Trans-Galactic Drive", mass=25, slot=SLOT_ENGINE,
             warp_efficiency=0.50, fuel_bonus=80,
+            fuel_usage=(0, 8, 15, 25, 38, 55, 75, 100, 130, 170),
             cost_resources=32, cost_ironium=14, cost_germanium=12,
             tech_requirements={"propulsion": 6},
         ),
+        Component(
+            id=27, name="Fuel Mizer", mass=6, slot=SLOT_ENGINE,
+            warp_efficiency=0.90, fuel_bonus=10,
+            # Ramscoop: scoops its own fuel through warp 4.
+            fuel_usage=(0, 0, 0, 0, 35, 120, 175, 235, 360, 420),
+            cost_resources=6, cost_ironium=3, cost_germanium=2,
+            tech_requirements={"propulsion": 2},
+        ),
         # Weapons (weapons-gated)
         Component(
-            id=5, name="Laser", slot=SLOT_WEAPON,
+            id=5, name="Laser", mass=1, slot=SLOT_WEAPON,
             kind=WEAPON_BEAM, attack=5,
             cost_resources=5, cost_boranium=4,
         ),
         Component(
-            id=6, name="X-Ray Laser", slot=SLOT_WEAPON,
+            id=6, name="X-Ray Laser", mass=1, slot=SLOT_WEAPON,
             kind=WEAPON_BEAM, attack=10,
             cost_resources=9, cost_boranium=7,
             tech_requirements={"weapons": 2},
@@ -172,120 +192,120 @@ COMPONENTS: Dict[int, Component] = {
         # 2-round standoff + shield piercing, equal-cost mirror matches were
         # one-sided above these values.
         Component(
-            id=7, name="Beta Torpedo", slot=SLOT_WEAPON,
+            id=7, name="Beta Torpedo", mass=12, slot=SLOT_WEAPON,
             kind=WEAPON_TORPEDO, attack=15, accuracy=0.65,
             cost_resources=18, cost_ironium=2, cost_boranium=13,
             tech_requirements={"weapons": 4},
         ),
         Component(
-            id=8, name="Delta Torpedo", slot=SLOT_WEAPON,
+            id=8, name="Delta Torpedo", mass=12, slot=SLOT_WEAPON,
             kind=WEAPON_TORPEDO, attack=25, accuracy=0.75,
             cost_resources=30, cost_ironium=3, cost_boranium=20,
             tech_requirements={"weapons": 6},
         ),
         Component(
-            id=9, name="Heavy Blaster", slot=SLOT_WEAPON,
+            id=9, name="Heavy Blaster", mass=20, slot=SLOT_WEAPON,
             kind=WEAPON_BEAM, attack=50,
             cost_resources=40, cost_ironium=5, cost_boranium=25,
             tech_requirements={"weapons": 8},
         ),
         # Defense: armor is permanent hp, shields regenerate between battles
         Component(
-            id=10, name="Tritanium Armor", slot=SLOT_DEFENSE,
+            id=10, name="Tritanium Armor", mass=25, slot=SLOT_DEFENSE,
             armor=15,
             cost_resources=5, cost_ironium=5,
         ),
         Component(
-            id=11, name="Carbonic Armor", slot=SLOT_DEFENSE,
+            id=11, name="Carbonic Armor", mass=30, slot=SLOT_DEFENSE,
             armor=35,
             cost_resources=10, cost_ironium=9,
             tech_requirements={"construction": 3},
         ),
         Component(
-            id=12, name="Neutronium Armor", slot=SLOT_DEFENSE,
+            id=12, name="Neutronium Armor", mass=45, slot=SLOT_DEFENSE,
             armor=70,
             cost_resources=20, cost_ironium=15,
             tech_requirements={"construction": 6},
         ),
         Component(
-            id=13, name="Mole-skin Shield", slot=SLOT_DEFENSE,
+            id=13, name="Mole-skin Shield", mass=1, slot=SLOT_DEFENSE,
             shield=10,
             cost_resources=4, cost_germanium=3,
             tech_requirements={"electronics": 1},
         ),
         Component(
-            id=14, name="Wolverine Shield", slot=SLOT_DEFENSE,
+            id=14, name="Wolverine Shield", mass=2, slot=SLOT_DEFENSE,
             shield=30,
             cost_resources=9, cost_germanium=7,
             tech_requirements={"electronics": 4},
         ),
         Component(
-            id=15, name="Bear Neutrino Shield", slot=SLOT_DEFENSE,
+            id=15, name="Bear Neutrino Shield", mass=3, slot=SLOT_DEFENSE,
             shield=60,
             cost_resources=18, cost_germanium=13,
             tech_requirements={"electronics": 7},
         ),
         # Electronics
         Component(
-            id=16, name="Bat Scanner", slot=SLOT_ELECTRONICS,
+            id=16, name="Bat Scanner", mass=2, slot=SLOT_ELECTRONICS,
             scanner_range=30.0,
             cost_resources=3, cost_germanium=2,
         ),
         Component(
-            id=17, name="Rhino Scanner", slot=SLOT_ELECTRONICS,
+            id=17, name="Rhino Scanner", mass=2, slot=SLOT_ELECTRONICS,
             scanner_range=60.0,
             cost_resources=6, cost_germanium=5,
             tech_requirements={"electronics": 2},
         ),
         Component(
-            id=18, name="Battle Computer", slot=SLOT_ELECTRONICS,
+            id=18, name="Battle Computer", mass=1, slot=SLOT_ELECTRONICS,
             computer_bonus=0.15,
             cost_resources=8, cost_germanium=6,
             tech_requirements={"electronics": 3},
         ),
         Component(
-            id=19, name="Mole Scanner", slot=SLOT_ELECTRONICS,
+            id=19, name="Mole Scanner", mass=2, slot=SLOT_ELECTRONICS,
             scanner_range=90.0,
             cost_resources=12, cost_germanium=9,
             tech_requirements={"electronics": 4},
         ),
         Component(
-            id=20, name="Jammer 20", slot=SLOT_ELECTRONICS,
+            id=20, name="Jammer 20", mass=1, slot=SLOT_ELECTRONICS,
             jammer_penalty=0.15,
             cost_resources=10, cost_germanium=8,
             tech_requirements={"electronics": 5},
         ),
         Component(
-            id=21, name="Eagle Eye Scanner", slot=SLOT_ELECTRONICS,
+            id=21, name="Eagle Eye Scanner", mass=3, slot=SLOT_ELECTRONICS,
             scanner_range=130.0,
             cost_resources=24, cost_germanium=16,
             tech_requirements={"electronics": 6},
         ),
         # Mechanical
         Component(
-            id=22, name="Cargo Pod", slot=SLOT_MECHANICAL,
+            id=22, name="Cargo Pod", mass=5, slot=SLOT_MECHANICAL,
             cargo=70,
             cost_resources=5, cost_ironium=5, cost_germanium=1,
         ),
         Component(
-            id=23, name="Super Cargo Pod", slot=SLOT_MECHANICAL,
+            id=23, name="Super Cargo Pod", mass=8, slot=SLOT_MECHANICAL,
             cargo=200,
             cost_resources=12, cost_ironium=10, cost_germanium=3,
             tech_requirements={"construction": 3},
         ),
         Component(
-            id=24, name="Fuel Tank", slot=SLOT_MECHANICAL,
+            id=24, name="Fuel Tank", mass=3, slot=SLOT_MECHANICAL,
             fuel_bonus=60,
             cost_resources=4, cost_ironium=3,
         ),
         Component(
-            id=25, name="Colonization Module", slot=SLOT_MECHANICAL,
+            id=25, name="Colonization Module", mass=20, slot=SLOT_MECHANICAL,
             cargo=50, is_colonizer=True,
             cost_resources=15, cost_ironium=5, cost_boranium=2, cost_germanium=8,
             tech_requirements={"construction": 1},
         ),
         Component(
-            id=26, name="Mine Dispenser", slot=SLOT_MECHANICAL,
+            id=26, name="Mine Dispenser", mass=10, slot=SLOT_MECHANICAL,
             mine_laying=40,
             cost_resources=12, cost_ironium=8, cost_boranium=4,
             tech_requirements={"construction": 2},
@@ -328,6 +348,41 @@ def _merged_tech_requirements(
     return merged
 
 
+def _engine_usage_curve(engine: Component) -> tuple:
+    """An engine's per-warp fuel-usage curve (derived when not cataloged)."""
+    if engine.fuel_usage:
+        return tuple(engine.fuel_usage)
+    return tuple(
+        round(w * w * 10 * (engine.warp_efficiency or 1.0)) for w in range(1, 11)
+    )
+
+
+def physical_stats(
+    hull_id: Optional[int], slot_fills: List[Optional[int]]
+) -> tuple:
+    """(mass, fuel_usage) for a recipe; used to backfill pre-mass saves.
+
+    Unknown hulls/components (pre-designer legacy dicts) get a nominal mass
+    and an empty curve (fuel then falls back to the warp_efficiency formula).
+    """
+    hull = HULLS.get(hull_id) if hull_id is not None else None
+    components = [
+        COMPONENTS[cid]
+        for cid in slot_fills
+        if cid is not None and cid in COMPONENTS
+    ]
+    mass = (hull.mass if hull else 30) + sum(c.mass for c in components)
+    curves = [
+        _engine_usage_curve(c) for c in components if c.slot == SLOT_ENGINE
+    ]
+    fuel_usage = (
+        tuple(max(curve[i] for curve in curves) for i in range(10))
+        if curves
+        else ()
+    )
+    return mass, fuel_usage
+
+
 def compile_design(
     name: str,
     hull: Hull,
@@ -342,6 +397,7 @@ def compile_design(
     components = [COMPONENTS[cid] for cid in slot_fills if cid is not None]
     torpedoes = [c for c in components if c.kind == WEAPON_TORPEDO]
     engines = [c for c in components if c.slot == SLOT_ENGINE]
+    mass, fuel_usage = physical_stats(hull.id, slot_fills)
 
     return ShipDesign(
         id=design_id,
@@ -355,6 +411,8 @@ def compile_design(
             max((c.scanner_range for c in components), default=0.0),
         ),
         warp_efficiency=min((c.warp_efficiency for c in engines), default=1.0),
+        mass=mass,
+        fuel_usage=fuel_usage,
         beam_attack=sum(c.attack for c in components if c.kind == WEAPON_BEAM),
         torpedo_attack=sum(c.attack for c in torpedoes),
         torpedo_accuracy=max((c.accuracy for c in torpedoes), default=0.0),

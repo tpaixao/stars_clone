@@ -226,11 +226,12 @@ class TestOrdersAndTurns:
                         "type": "move",
                         "fleet_id": fleet["id"],
                         "waypoints": [
-                            {"x": fleet["x"] + 4, "y": fleet["y"], "warp_speed": 5},
+                            # Warp 2 = 4 LY/turn, so each leg takes a turn.
+                            {"x": fleet["x"] + 4, "y": fleet["y"], "warp_speed": 2},
                             {
                                 "x": fleet["x"],
                                 "y": fleet["y"],
-                                "warp_speed": 5,
+                                "warp_speed": 2,
                                 "task": {
                                     "kind": "transfer",
                                     "planet_id": home["id"],
@@ -329,6 +330,33 @@ class TestOrdersAndTurns:
         )
         assert resp.status_code == 422
         assert "mine-laying" in resp.json()["detail"]
+
+    def test_fleet_transfer_order_wired(self, client):
+        # The fleet_transfer order flows through the schema union and the
+        # engine validator (a fleet can't transfer to itself).
+        game_id, alice, bob = create_two_human_game(client)
+        view_a = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        fleet = view_a["my_fleets"][0]
+
+        resp = client.put(
+            f"/api/games/{game_id}/orders",
+            json={
+                "turn": 1,
+                "orders": [
+                    {
+                        "type": "fleet_transfer",
+                        "fleet_id": fleet["id"],
+                        "target_fleet_id": fleet["id"],
+                        "fuel": 10,
+                    }
+                ],
+            },
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 422
+        assert "same fleet" in resp.json()["detail"]
 
     def test_gate_jump_order_wired(self, client):
         # The gate_jump order type flows through the schema union and the

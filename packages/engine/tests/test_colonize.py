@@ -289,3 +289,98 @@ class TestFullColonizationFlow:
         assert results[0].order_results[0].success
         assert target.owner_id == alice.id
         assert target.population > 0
+
+
+class TestFleetTransfer:
+    """Fuel/cargo transfers between co-located fleets."""
+
+    def _two_fleets(self):
+        game, alice, home = make_game()
+        giver = add_colony_fleet(game, alice, home.x, home.y, colonists=10_000)
+        receiver = add_colony_fleet(game, alice, home.x, home.y, colonists=0)
+        giver.ships[0].cargo_ironium = 40
+        return game, alice, giver, receiver
+
+    def test_transfer_cargo_and_fuel(self):
+        from stars.models.orders import TransferBetweenFleetsOrder
+
+        game, alice, giver, receiver = self._two_fleets()
+        receiver.ships[0].fuel = 0
+        order = TransferBetweenFleetsOrder(
+            fleet_id=giver.id,
+            target_fleet_id=receiver.id,
+            ironium=40,
+            colonists=10_000,
+            fuel=50,
+        )
+        processor = TurnProcessor(game)
+        assert processor.validate_fleet_transfer_order(order, alice.id) is None
+        processor._exec_fleet_transfer(order, alice.id)
+
+        assert giver.get_total_cargo()["ironium"] == 0
+        assert receiver.get_total_cargo()["ironium"] == 40
+        assert receiver.get_total_cargo()["colonists"] == 10_000
+        assert receiver.get_total_fuel() == 50
+
+    def test_negative_amounts_pull_from_target(self):
+        from stars.models.orders import TransferBetweenFleetsOrder
+
+        game, alice, giver, receiver = self._two_fleets()
+        order = TransferBetweenFleetsOrder(
+            fleet_id=receiver.id, target_fleet_id=giver.id, ironium=-40
+        )
+        processor = TurnProcessor(game)
+        assert processor.validate_fleet_transfer_order(order, alice.id) is None
+        processor._exec_fleet_transfer(order, alice.id)
+        assert receiver.get_total_cargo()["ironium"] == 40
+
+    def test_rejects_separated_fleets_and_overdraw(self):
+        from stars.models.orders import TransferBetweenFleetsOrder
+
+        game, alice, giver, receiver = self._two_fleets()
+        processor = TurnProcessor(game)
+
+        too_much = TransferBetweenFleetsOrder(
+            fleet_id=giver.id, target_fleet_id=receiver.id, ironium=41
+        )
+        assert "Not enough ironium" in processor.validate_fleet_transfer_order(
+            too_much, alice.id
+        )
+
+        receiver.x += 5
+        apart = TransferBetweenFleetsOrder(
+            fleet_id=giver.id, target_fleet_id=receiver.id, ironium=1
+        )
+        assert "same location" in processor.validate_fleet_transfer_order(
+            apart, alice.id
+        )
+
+    def test_rejects_enemy_fleet(self):
+        from stars.models.orders import TransferBetweenFleetsOrder
+
+        game, alice, giver, receiver = self._two_fleets()
+        receiver.owner_id = game.players[1].id
+        processor = TurnProcessor(game)
+        order = TransferBetweenFleetsOrder(
+            fleet_id=giver.id, target_fleet_id=receiver.id, ironium=1
+        )
+        assert "owned by player" in processor.validate_fleet_transfer_order(
+            order, alice.id
+        )
+
+
+class TestFuelExhaustion:
+    def test_fleet_strands_when_fuel_runs_out(self):
+        game, alice, home = make_game()
+        fleet = add_colony_fleet(game, alice, home.x, home.y)
+        fleet.ships[0].fuel = 1  # nearly dry
+        fleet.waypoints = [Waypoint(home.x + 40, home.y, warp_speed=9)]
+
+        results = TurnProcessor(game).process_full_turn(
+            [PlayerOrders(player_id=alice.id, turn=game.turn, orders=[])]
+        )
+
+        assert not fleet.is_moving()  # route abandoned
+        assert fleet.distance_to(home.x + 40, home.y) > 0.1  # never arrived
+        events = [e for r in results for e in r.events]
+        assert any(e.kind == "fuel_exhausted" for e in events)

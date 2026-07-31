@@ -23,6 +23,10 @@ class ShipDesign:
     fuel_capacity: int = 100
     scanner_range: float = 50.0  # Light-years
     warp_efficiency: float = 1.0  # fuel cost multiplier (lower = better)
+    mass: int = 0  # dry mass in kT (hull + components); cargo adds on top
+    # Engine fuel-usage factor per warp 1..10 (index warp-1); element-wise
+    # worst across the design's engines. Empty = derive from warp_efficiency.
+    fuel_usage: tuple = ()
     # Combat aggregates
     beam_attack: int = 0
     torpedo_attack: int = 0
@@ -124,24 +128,39 @@ class Fleet:
         return len(self.waypoints) > 0
 
     def get_fuel_cost(
-        self, distance: float, warp: int, designs: Dict[int, ShipDesign]
+        self,
+        distance: float,
+        warp: int,
+        designs: Dict[int, ShipDesign],
+        colonists_per_kt: int = 100,
+        divisor: int = 25000,
     ) -> int:
-        """Calculate fuel cost for traveling a distance at given warp.
+        """Fuel for traveling a distance at the given warp.
 
-        fuel = distance * warp^2 / 10 * efficiency, using the WORST
-        (highest) warp efficiency among the fleet's ships — the fleet is
-        only as economical as its thirstiest engine.
+        Per ship: ``distance * usage[warp] * (dry mass + cargo kT) / divisor``,
+        where ``usage`` is the design's per-warp engine curve (a zero entry =
+        free travel, ramscoops). Designs without a curve fall back to
+        ``warp² * 10 * warp_efficiency``. ``colonists_per_kt`` / ``divisor``
+        mirror ``rules.COLONISTS_PER_KT`` / ``rules.FUEL_COST_DIVISOR``
+        (passed in so the models layer stays rules-free).
         """
-        if warp <= 0:
+        if warp <= 0 or distance <= 0:
             return 0
-        efficiency = max(
-            (
-                designs.get(s.design_id, ShipDesign(0, "default")).warp_efficiency
-                for s in self.ships
-            ),
-            default=1.0,
-        )
-        return int(distance * (warp ** 2) / 10 * efficiency)
+        total = 0.0
+        for s in self.ships:
+            design = designs.get(s.design_id, ShipDesign(0, "default"))
+            if design.fuel_usage and warp <= len(design.fuel_usage):
+                usage = design.fuel_usage[warp - 1]
+            else:
+                usage = warp * warp * 10 * design.warp_efficiency
+            cargo_kt = (
+                s.cargo_ironium
+                + s.cargo_boranium
+                + s.cargo_germanium
+                + -(-s.cargo_colonists // colonists_per_kt)
+            )
+            total += distance * usage * (design.mass + cargo_kt)
+        return -(-int(total) // divisor)  # ceil
 
     def get_total_fuel(self) -> int:
         """Get total fuel across all ships."""
@@ -165,6 +184,21 @@ class Fleet:
             consumed = min(ship.fuel, remaining)
             ship.fuel -= consumed
             remaining -= consumed
+
+    def add_fuel(self, amount: int, designs: Dict[int, ShipDesign]) -> int:
+        """Distribute fuel into ships up to design capacity; returns overflow."""
+        remaining = amount
+        for ship in self.ships:
+            if remaining <= 0:
+                break
+            capacity = designs.get(
+                ship.design_id, ShipDesign(0, "default")
+            ).fuel_capacity
+            space = max(0, capacity - ship.fuel)
+            added = min(space, remaining)
+            ship.fuel += added
+            remaining -= added
+        return remaining
 
     def get_cargo_capacity(self, designs: Dict[int, ShipDesign]) -> int:
         """Total cargo capacity (kT) across all ships."""

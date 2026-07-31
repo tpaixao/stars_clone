@@ -13,6 +13,8 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const [colonists, setColonists] = useState(25000);
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitShipIds, setSplitShipIds] = useState<number[]>([]);
+  const [transferTargetId, setTransferTargetId] = useState<number | null>(null);
+  const [transferFuel, setTransferFuel] = useState(50);
   const mine = view != null && fleet.owner_id === view.player_id;
 
   if (!view) return null;
@@ -85,6 +87,20 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
       )
     : [];
 
+  // Cumulative ETA (turns) for each staged waypoint at warp² LY/turn.
+  const stagedEtas: number[] = [];
+  if (stagedMove?.type === "move") {
+    let px = fleet.x;
+    let py = fleet.y;
+    let t = 0;
+    for (const wp of stagedMove.waypoints) {
+      t += Math.hypot(wp.x - px, wp.y - py) / (wp.warp_speed * wp.warp_speed);
+      stagedEtas.push(Math.max(1, Math.ceil(t)));
+      px = wp.x;
+      py = wp.y;
+    }
+  }
+
   // Per-design row label: name + hull; enemy designs render "stats unknown"
   // until met in battle (the battle-scan rule redacts them to zeros)
   const hullNames = new Map((view.hulls ?? []).map((h) => [h.id, h.name]));
@@ -132,9 +148,21 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
             <tr>
               <td>En route</td>
               <td>
-                {fleet.waypoints
-                  .map((wp) => `(${wp.x.toFixed(0)}, ${wp.y.toFixed(0)}) w${wp.warp_speed}`)
-                  .join(" → ")}
+                {(() => {
+                  // Per-leg ETA at warp² LY/turn, accumulated along the route.
+                  let px = fleet.x;
+                  let py = fleet.y;
+                  let turns = 0;
+                  return fleet.waypoints
+                    .map((wp) => {
+                      const dist = Math.hypot(wp.x - px, wp.y - py);
+                      turns += dist / (wp.warp_speed * wp.warp_speed);
+                      px = wp.x;
+                      py = wp.y;
+                      return `(${wp.x.toFixed(0)}, ${wp.y.toFixed(0)}) w${wp.warp_speed} ~${Math.max(1, Math.ceil(turns))}t`;
+                    })
+                    .join(" → ");
+                })()}
               </td>
             </tr>
           )}
@@ -239,6 +267,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                     <li key={i}>
                       <span>
                         ({wp.x.toFixed(0)}, {wp.y.toFixed(0)}) · warp {wp.warp_speed}
+                        {` · ~${stagedEtas[i]}t`}
                         {wpPlanet != null && ` · ${wpPlanet.name}`}
                       </span>
                       <button
@@ -308,6 +337,63 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                   </button>
                 )}
               </div>
+              {coLocatedOwnFleets.length > 0 && (
+                <div className="button-row wrap">
+                  <select
+                    value={transferTargetId ?? coLocatedOwnFleets[0].id}
+                    onChange={(e) => setTransferTargetId(Number(e.target.value))}
+                    title="Transfer target fleet"
+                  >
+                    {coLocatedOwnFleets.map((f) => (
+                      <option key={f.id} value={f.id}>{f.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    step={10}
+                    value={transferFuel}
+                    onChange={(e) => setTransferFuel(Number(e.target.value))}
+                    title="Fuel to send"
+                  />
+                  <button
+                    disabled={transferFuel <= 0 || transferFuel > fuel}
+                    onClick={() =>
+                      dispatch({
+                        type: "stage_fleet_transfer",
+                        fleetId: fleet.id,
+                        targetFleetId: transferTargetId ?? coLocatedOwnFleets[0].id,
+                        ironium: 0,
+                        boranium: 0,
+                        germanium: 0,
+                        colonists: 0,
+                        fuel: transferFuel,
+                      })
+                    }
+                  >
+                    Give fuel
+                  </button>
+                  <button
+                    disabled={
+                      cargo.ironium + cargo.boranium + cargo.germanium + cargo.colonists === 0
+                    }
+                    onClick={() =>
+                      dispatch({
+                        type: "stage_fleet_transfer",
+                        fleetId: fleet.id,
+                        targetFleetId: transferTargetId ?? coLocatedOwnFleets[0].id,
+                        ironium: cargo.ironium,
+                        boranium: cargo.boranium,
+                        germanium: cargo.germanium,
+                        colonists: cargo.colonists,
+                        fuel: 0,
+                      })
+                    }
+                  >
+                    Give all cargo
+                  </button>
+                </div>
+              )}
               {splitOpen && (
                 <div className="waypoint-list">
                   <ul>

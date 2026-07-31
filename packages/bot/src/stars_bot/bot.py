@@ -116,6 +116,49 @@ def _safe_warp(
     return base_warp
 
 
+def _fleet_fuel_cost(
+    view: Dict[str, Any], fleet: Dict[str, Any], dist: float, warp: int
+) -> int:
+    """Mirror of the engine's mass-based fuel formula (see rules.py)."""
+    designs = {d["id"]: d for d in view.get("ship_designs", [])}
+    total = 0.0
+    for s in fleet.get("ships", []):
+        d = designs.get(s.get("design_id"), {})
+        curve = d.get("fuel_usage") or []
+        if warp <= len(curve):
+            usage = curve[warp - 1]
+        else:
+            usage = warp * warp * 10 * d.get("warp_efficiency", 1.0)
+        cargo_kt = (
+            s.get("cargo_ironium", 0)
+            + s.get("cargo_boranium", 0)
+            + s.get("cargo_germanium", 0)
+            + -(-s.get("cargo_colonists", 0) // COLONISTS_PER_KT)
+        )
+        total += dist * usage * (d.get("mass", 0) + cargo_kt)
+    return -(-int(total) // FUEL_COST_DIVISOR)
+
+
+def _travel_warp(
+    view: Dict[str, Any],
+    fleet: Dict[str, Any],
+    x1: float,
+    y1: float,
+    base_warp: int,
+) -> int:
+    """Highest warp <= base the fleet can afford for the trip, mine-clamped.
+
+    Keeps a 10% fuel reserve; warp 1 is always allowed (better to crawl than
+    to strand — refueling is free at owned planets).
+    """
+    dist = _dist(fleet["x"], fleet["y"], x1, y1)
+    fuel = sum(s.get("fuel", 0) for s in fleet.get("ships", []))
+    warp = base_warp
+    while warp > 1 and _fleet_fuel_cost(view, fleet, dist, warp) > fuel * 0.9:
+        warp -= 1
+    return _safe_warp(view, fleet["x"], fleet["y"], x1, y1, warp)
+
+
 # --- template designer ---
 
 DESIGN_CAP = 16  # mirrors the engine's rules.DESIGN_CAP
@@ -123,6 +166,7 @@ COLONISTS_PER_KT = 100  # contract constant (1 kT cargo = 100 colonists)
 MINE_SAFE_WARP = 4  # mirrors rules.MINE_SAFE_WARP — keep in sync
 STARGATE_RANGE = 150.0  # mirrors rules.STARGATE_RANGE — keep in sync
 STARGATE_PROPULSION_TECH = 4  # mirrors rules.STARGATE_TECH["propulsion"]
+FUEL_COST_DIVISOR = 25000  # mirrors rules.FUEL_COST_DIVISOR — keep in sync
 
 # A move-order waypoint may carry an on-arrival task (contract shape):
 #   {"x", "y", "warp_speed", "task": {"kind": "colonize"|"transfer",
@@ -499,10 +543,9 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                         "fleet_id": defender["id"],
                         "destination_x": threatened["x"],
                         "destination_y": threatened["y"],
-                        "warp_speed": _safe_warp(
+                        "warp_speed": _travel_warp(
                             view,
-                            defender["x"],
-                            defender["y"],
+                            defender,
                             threatened["x"],
                             threatened["y"],
                             RESPONSE_WARP,
@@ -537,10 +580,9 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                             {
                                 "x": target["x"],
                                 "y": target["y"],
-                                "warp_speed": _safe_warp(
+                                "warp_speed": _travel_warp(
                                     view,
-                                    fleet["x"],
-                                    fleet["y"],
+                                    fleet,
                                     target["x"],
                                     target["y"],
                                     CRUISE_WARP,
@@ -589,10 +631,9 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                             "fleet_id": fleet["id"],
                             "destination_x": best_source["x"],
                             "destination_y": best_source["y"],
-                            "warp_speed": _safe_warp(
+                            "warp_speed": _travel_warp(
                                 view,
-                                fleet["x"],
-                                fleet["y"],
+                                fleet,
                                 best_source["x"],
                                 best_source["y"],
                                 CRUISE_WARP,
@@ -620,8 +661,8 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                     "fleet_id": fleet["id"],
                     "destination_x": base["x"],
                     "destination_y": base["y"],
-                    "warp_speed": _safe_warp(
-                        view, fleet["x"], fleet["y"], base["x"], base["y"], CRUISE_WARP
+                    "warp_speed": _travel_warp(
+                        view, fleet, base["x"], base["y"], CRUISE_WARP
                     ),
                 }
             )
@@ -652,8 +693,8 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                 "fleet_id": fleet["id"],
                 "destination_x": target[0],
                 "destination_y": target[1],
-                "warp_speed": _safe_warp(
-                    view, fleet["x"], fleet["y"], target[0], target[1], CRUISE_WARP
+                "warp_speed": _travel_warp(
+                    view, fleet, target[0], target[1], CRUISE_WARP
                 ),
             }
         )

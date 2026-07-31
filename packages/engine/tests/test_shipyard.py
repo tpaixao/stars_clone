@@ -338,3 +338,21 @@ class TestDesignOrders:
             )
         )
         assert not result.order_results[0].success
+
+
+class TestPhysicalStats:
+    def test_compile_design_aggregates_mass_and_fuel_curve(self):
+        from stars.engine import shipyard
+
+        # Pathfinder: Scout hull (8) + Settler's Delight (2) + Bat Scanner (2)
+        # + Fuel Tank (3)
+        design = shipyard.starter_design(1)
+        assert design.mass == 15
+        assert design.fuel_usage == (10, 25, 45, 70, 100, 140, 200, 280, 380, 500)
+
+    def test_physical_stats_backfills_unknown_hull(self):
+        from stars.engine import shipyard
+
+        mass, fuel_usage = shipyard.physical_stats(None, [])
+        assert mass == 30
+        assert fuel_usage == ()

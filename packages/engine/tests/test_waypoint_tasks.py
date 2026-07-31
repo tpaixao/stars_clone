@@ -87,13 +87,14 @@ class TestColonizeTask:
         game, alice, home = make_game()
         target = find_habitable_unowned(game, alice.race)
         # Route: a plain stop 4 LY short, then the target carrying the task.
+        # Warp 2 covers 4 LY/turn, so each leg takes a full turn.
         fleet = add_colony_fleet(game, alice, target.x - 8, target.y)
         fleet.waypoints = [
-            Waypoint(target.x - 4, target.y, warp_speed=5),
+            Waypoint(target.x - 4, target.y, warp_speed=2),
             Waypoint(
                 target.x,
                 target.y,
-                warp_speed=5,
+                warp_speed=2,
                 task=WaypointTask(kind="colonize", planet_id=target.id),
             ),
         ]
@@ -254,3 +255,26 @@ class TestWaypointTaskSerialization:
         ser = Serializer()
         d = ser._waypoint_to_dict(Waypoint(1.0, 2.0, warp_speed=6))
         assert "task" not in d
+
+
+class TestTaskStopsContinuation:
+    def test_fleet_stops_at_task_waypoint_despite_time_left(self):
+        # Route: task waypoint 4 LY out, then another 4 LY on — at warp 5
+        # (25 LY/turn) both are reachable, but the task must halt the turn.
+        game, alice, home = make_game()
+        target = find_habitable_unowned(game, alice.race)
+        fleet = add_colony_fleet(game, alice, target.x - 4, target.y)
+        fleet.waypoints = [
+            Waypoint(
+                target.x,
+                target.y,
+                warp_speed=5,
+                task=WaypointTask(kind="colonize", planet_id=target.id),
+            ),
+            Waypoint(target.x + 4, target.y, warp_speed=5),
+        ]
+
+        TurnProcessor(game).process_full_turn([])
+
+        # The colonize fired at the task waypoint; the fleet never went past.
+        assert target.owner_id == alice.id

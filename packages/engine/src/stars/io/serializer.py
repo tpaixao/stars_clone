@@ -21,6 +21,7 @@ from ..models.orders import (
     MergeFleetOrder,
     ColonizeOrder,
     TransferCargoOrder,
+    TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
     SetProductionOrder,
@@ -344,6 +345,8 @@ class Serializer:
             "fuel_capacity": design.fuel_capacity,
             "scanner_range": design.scanner_range,
             "warp_efficiency": design.warp_efficiency,
+            "mass": design.mass,
+            "fuel_usage": list(design.fuel_usage),
             "beam_attack": design.beam_attack,
             "torpedo_attack": design.torpedo_attack,
             "torpedo_accuracy": design.torpedo_accuracy,
@@ -366,7 +369,15 @@ class Serializer:
 
         Pre-designer dicts (no ``hull_id``) deserialize as legacy aggregate
         designs: ``attack`` becomes beam attack and ``hit_points`` armor.
+        Pre-mass dicts get mass/fuel_usage rebuilt from the recipe catalogs.
         """
+        if "mass" in data:
+            mass = data["mass"]
+            fuel_usage = tuple(data.get("fuel_usage") or ())
+        else:
+            mass, fuel_usage = shipyard.physical_stats(
+                data.get("hull_id"), list(data.get("slot_fills", []))
+            )
         return ShipDesign(
             id=data["id"],
             name=data["name"],
@@ -376,6 +387,8 @@ class Serializer:
             fuel_capacity=data.get("fuel_capacity", 100),
             scanner_range=data.get("scanner_range", 50.0),
             warp_efficiency=data.get("warp_efficiency", 1.0),
+            mass=mass,
+            fuel_usage=fuel_usage,
             beam_attack=data.get("beam_attack", data.get("attack", 0)),
             torpedo_attack=data.get("torpedo_attack", 0),
             torpedo_accuracy=data.get("torpedo_accuracy", 0.0),
@@ -403,6 +416,7 @@ class Serializer:
             "base_armor": hull.base_armor,
             "base_fuel": hull.base_fuel,
             "base_scanner": hull.base_scanner,
+            "mass": hull.mass,
             "slots": list(hull.slots),
             "cost_resources": hull.cost_resources,
             "cost_ironium": hull.cost_ironium,
@@ -423,8 +437,10 @@ class Serializer:
             "cost_boranium": comp.cost_boranium,
             "cost_germanium": comp.cost_germanium,
             "tech_requirements": comp.tech_requirements,
+            "mass": comp.mass,
             "warp_efficiency": comp.warp_efficiency,
             "fuel_bonus": comp.fuel_bonus,
+            "fuel_usage": list(comp.fuel_usage),
             "kind": comp.kind,
             "attack": comp.attack,
             "accuracy": comp.accuracy,
@@ -596,6 +612,17 @@ class Serializer:
                 "germanium": order.germanium,
                 "colonists": order.colonists,
             }
+        elif isinstance(order, TransferBetweenFleetsOrder):
+            return {
+                "type": "fleet_transfer",
+                "fleet_id": order.fleet_id,
+                "target_fleet_id": order.target_fleet_id,
+                "ironium": order.ironium,
+                "boranium": order.boranium,
+                "germanium": order.germanium,
+                "colonists": order.colonists,
+                "fuel": order.fuel,
+            }
         elif isinstance(order, LayMinesOrder):
             return {
                 "type": "lay_mines",
@@ -667,6 +694,16 @@ class Serializer:
                 boranium=data.get("boranium", 0),
                 germanium=data.get("germanium", 0),
                 colonists=data.get("colonists", 0),
+            )
+        elif order_type == "fleet_transfer":
+            return TransferBetweenFleetsOrder(
+                fleet_id=data["fleet_id"],
+                target_fleet_id=data["target_fleet_id"],
+                ironium=data.get("ironium", 0),
+                boranium=data.get("boranium", 0),
+                germanium=data.get("germanium", 0),
+                colonists=data.get("colonists", 0),
+                fuel=data.get("fuel", 0),
             )
         elif order_type == "lay_mines":
             return LayMinesOrder(

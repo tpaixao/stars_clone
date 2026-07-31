@@ -40,6 +40,12 @@ DEFAULT_RESEARCH_BUDGET_PCT = 15
 # --- Cargo ---
 COLONISTS_PER_KT = 100  # colonists per kT of cargo space
 
+# --- Movement & fuel ---
+# A fleet covers warp² LY per turn (the original Stars! speed curve). Fuel
+# burned per ship = distance * engine usage[warp] * (dry mass + cargo kT)
+# / FUEL_COST_DIVISOR; usage curves live on engine components in shipyard.py.
+FUEL_COST_DIVISOR = 25000
+
 # --- Scanning ---
 PLANET_SCANNER_RANGE = 50.0  # flat scan range in LY from any populated planet
 

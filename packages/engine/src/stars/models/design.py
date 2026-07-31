@@ -43,6 +43,7 @@ class Hull:
     base_armor: int  # base hit points of the bare hull
     base_fuel: int
     slots: Tuple[str, ...]  # slot type per slot index
+    mass: int = 0  # bare hull mass in kT (fuel burn scales with mass)
     cost_resources: int = 0
     cost_ironium: int = 0
     cost_boranium: int = 0
@@ -65,9 +66,14 @@ class Component:
     cost_boranium: int = 0
     cost_germanium: int = 0
     tech_requirements: Dict[str, int] = field(default_factory=dict)
+    mass: int = 0  # kT this component adds to the ship
     # Engine: fuel cost multiplier (lower is better) and extra tankage
     warp_efficiency: float = 0.0
     fuel_bonus: int = 0
+    # Engine: fuel-usage factor per warp 1..10 (index warp-1). Fuel burned =
+    # distance * usage[warp] * ship mass / rules.FUEL_COST_DIVISOR. A zero
+    # entry means travel at that warp is free (ramscoops).
+    fuel_usage: Tuple[int, ...] = ()
     # Weapon
     kind: str = ""  # WEAPON_BEAM | WEAPON_TORPEDO
     attack: int = 0

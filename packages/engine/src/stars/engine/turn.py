@@ -13,6 +13,7 @@ from ..models.orders import (
     MergeFleetOrder,
     ColonizeOrder,
     TransferCargoOrder,
+    TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
     SetProductionOrder,
@@ -65,6 +66,10 @@ class TurnProcessor:
             MergeFleetOrder: (self.validate_merge_order, self._exec_merge),
             ColonizeOrder: (self.validate_colonize_order, self._exec_colonize),
             TransferCargoOrder: (self.validate_transfer_order, self._exec_transfer),
+            TransferBetweenFleetsOrder: (
+                self.validate_fleet_transfer_order,
+                self._exec_fleet_transfer,
+            ),
             LayMinesOrder: (self.validate_lay_mines_order, self._exec_lay_mines),
             GateJumpOrder: (self.validate_gate_jump_order, self._exec_gate_jump),
             SetProductionOrder: (self.validate_production_order, self._exec_production),
@@ -458,6 +463,87 @@ class TurnProcessor:
         )
         return f"Jumped to {target.name}"
 
+    def validate_fleet_transfer_order(
+        self, order: TransferBetweenFleetsOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a fleet-to-fleet fuel/cargo transfer."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        target = self.game.get_fleet(order.target_fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if target is None:
+            return f"Fleet {order.target_fleet_id} not found"
+        if fleet.id == target.id:
+            return "Cannot transfer to the same fleet"
+        if fleet.owner_id != player_id or target.owner_id != player_id:
+            return "Both fleets must be owned by player"
+        if fleet.distance_to(target.x, target.y) > 0.1:
+            return "Fleets are not at the same location"
+
+        # Positive = give to target, negative = take from target.
+        giver_cargo = fleet.get_total_cargo()
+        target_cargo = target.get_total_cargo()
+        for amount, giver_stock, target_stock, label in (
+            (order.ironium, giver_cargo["ironium"], target_cargo["ironium"], "ironium"),
+            (order.boranium, giver_cargo["boranium"], target_cargo["boranium"], "boranium"),
+            (order.germanium, giver_cargo["germanium"], target_cargo["germanium"], "germanium"),
+            (order.colonists, giver_cargo["colonists"], target_cargo["colonists"], "colonists"),
+        ):
+            if amount > 0 and amount > giver_stock:
+                return f"Not enough {label} aboard fleet"
+            if amount < 0 and -amount > target_stock:
+                return f"Not enough {label} aboard target fleet"
+
+        if order.fuel > 0 and order.fuel > fleet.get_total_fuel():
+            return "Not enough fuel aboard fleet"
+        if order.fuel < 0 and -order.fuel > target.get_total_fuel():
+            return "Not enough fuel aboard target fleet"
+
+        # Cargo space on whichever side receives.
+        for receiver, sign in ((target, 1), (fleet, -1)):
+            incoming_kt = sum(
+                amount * sign
+                for amount in (order.ironium, order.boranium, order.germanium)
+                if amount * sign > 0
+            )
+            if order.colonists * sign > 0:
+                incoming_kt += -(
+                    -(order.colonists * sign) // rules.COLONISTS_PER_KT
+                )
+            if incoming_kt <= 0:
+                continue
+            capacity = receiver.get_cargo_capacity(self.game.ship_designs)
+            used = receiver.get_cargo_used(rules.COLONISTS_PER_KT)
+            if used + incoming_kt > capacity:
+                return "Not enough cargo space in receiving fleet"
+        return None
+
+    def _exec_fleet_transfer(
+        self, order: TransferBetweenFleetsOrder, player_id: int
+    ) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        target = self.game.get_fleet(order.target_fleet_id)
+
+        for attr, amount in (
+            ("cargo_ironium", order.ironium),
+            ("cargo_boranium", order.boranium),
+            ("cargo_germanium", order.germanium),
+            ("cargo_colonists", order.colonists),
+        ):
+            self._adjust_fleet_cargo(fleet, attr, -amount)
+            self._adjust_fleet_cargo(target, attr, amount)
+
+        if order.fuel > 0:
+            fleet.consume_fuel(order.fuel)
+            overflow = target.add_fuel(order.fuel, self.game.ship_designs)
+            fleet.add_fuel(overflow, self.game.ship_designs)
+        elif order.fuel < 0:
+            target.consume_fuel(-order.fuel)
+            overflow = fleet.add_fuel(-order.fuel, self.game.ship_designs)
+            target.add_fuel(overflow, self.game.ship_designs)
+
+        return f"Transfer between {fleet.name} and {target.name} complete"
+
     def _exec_transfer(self, order: TransferCargoOrder, player_id: int) -> str:
         fleet = self.game.get_fleet(order.fleet_id)
         planet = self.game.galaxy.get_planet(order.planet_id)
@@ -593,16 +679,19 @@ class TurnProcessor:
         )
 
     def process_movement(self) -> List[Tuple[Fleet, WaypointTask]]:
-        """Advance each fleet one leg of its route (at most one waypoint/turn).
+        """Advance each fleet along its route at warp² LY per turn.
 
-        A fleet moves toward its next waypoint at that leg's warp. If it
-        reaches the waypoint the leg is popped and the next leg waits for the
-        following turn; a fleet that can't afford a leg's fuel halts entirely.
+        Each leg travels at its waypoint's warp, covering ``warp²`` LY per
+        full turn (the original Stars! speed curve). A fleet that reaches a
+        taskless waypoint with turn-time to spare continues down the route;
+        reaching a waypoint that carries a task ends its movement for the
+        turn (the task runs in :meth:`process_waypoint_tasks`). A fleet that
+        cannot afford a stretch's fuel drifts as far as its tanks allow, then
+        loses the rest of its route (a ``fuel_exhausted`` event fires).
 
-        Returns the ``(fleet, task)`` pairs for waypoints reached this turn that
-        carry a task, in fleet order, for :meth:`process_waypoint_tasks`. Also
-        records each fleet's move segment in ``self._move_segments`` for the
-        minefield phase.
+        Returns the ``(fleet, task)`` pairs for task waypoints reached this
+        turn. Every traveled stretch is recorded in ``self._move_segments``
+        for the minefield phase.
         """
         arrivals: List[Tuple[Fleet, WaypointTask]] = []
         self._move_segments = []
@@ -610,39 +699,68 @@ class TurnProcessor:
             if not fleet.is_moving():
                 continue
 
-            wp = fleet.waypoints[0]
-            distance = fleet.distance_to(wp.x, wp.y)
-            max_distance = float(wp.warp_speed)  # LY per turn
-            start_x, start_y = fleet.x, fleet.y
+            time_left = 1.0  # fraction of the turn still available
+            while fleet.waypoints and time_left > 1e-9:
+                wp = fleet.waypoints[0]
+                distance = fleet.distance_to(wp.x, wp.y)
+                speed = float(wp.warp_speed * wp.warp_speed)  # LY per turn
+                if speed <= 0:
+                    break
+                reachable = speed * time_left
+                travel = min(distance, reachable)
+                start_x, start_y = fleet.x, fleet.y
 
-            if distance <= max_distance:
-                # Arrive at the waypoint and pop it off the route
                 fuel_cost = fleet.get_fuel_cost(
-                    distance, wp.warp_speed, self.game.ship_designs
+                    travel,
+                    wp.warp_speed,
+                    self.game.ship_designs,
+                    colonists_per_kt=rules.COLONISTS_PER_KT,
+                    divisor=rules.FUEL_COST_DIVISOR,
                 )
-                fleet.consume_fuel(fuel_cost)
-                fleet.x = wp.x
-                fleet.y = wp.y
-                fleet.waypoints.pop(0)
-                self._move_segments.append(
-                    (fleet, start_x, start_y, fleet.x, fleet.y, wp.warp_speed)
-                )
-                if wp.task is not None:
-                    arrivals.append((fleet, wp.task))
-            else:
-                # Move toward the waypoint
-                fuel_cost = fleet.get_fuel_cost(
-                    max_distance, wp.warp_speed, self.game.ship_designs
-                )
-                if fuel_cost > fleet.get_total_fuel():
-                    # Not enough fuel: abandon the route
+                fuel_available = fleet.get_total_fuel()
+                if fuel_cost > fuel_available:
+                    # Drift as far as the tanks allow, then strand.
+                    affordable = travel * (fuel_available / fuel_cost)
+                    if affordable > 0 and distance > 0:
+                        ratio = affordable / distance
+                        fleet.x += (wp.x - fleet.x) * ratio
+                        fleet.y += (wp.y - fleet.y) * ratio
+                        fleet.consume_fuel(fuel_available)
+                        self._move_segments.append(
+                            (fleet, start_x, start_y, fleet.x, fleet.y, wp.warp_speed)
+                        )
                     fleet.waypoints.clear()
+                    self.game.events.append(
+                        GameEvent(
+                            turn=self.game.turn,
+                            kind="fuel_exhausted",
+                            text=f"{fleet.name} ran out of fuel and is adrift.",
+                            player_id=fleet.owner_id,
+                            x=fleet.x,
+                            y=fleet.y,
+                        )
+                    )
+                    break
+
+                fleet.consume_fuel(fuel_cost)
+                if travel >= distance - 1e-9:
+                    # Arrive at the waypoint and pop it off the route.
+                    fleet.x = wp.x
+                    fleet.y = wp.y
+                    fleet.waypoints.pop(0)
+                    time_left -= distance / speed if speed > 0 else time_left
+                    self._move_segments.append(
+                        (fleet, start_x, start_y, fleet.x, fleet.y, wp.warp_speed)
+                    )
+                    if wp.task is not None:
+                        arrivals.append((fleet, wp.task))
+                        break  # stop to perform the task
                 else:
-                    fleet.consume_fuel(fuel_cost)
-                    # Move proportionally toward the waypoint
-                    ratio = max_distance / distance
+                    # Partial progress toward the waypoint uses the whole turn.
+                    ratio = travel / distance
                     fleet.x += (wp.x - fleet.x) * ratio
                     fleet.y += (wp.y - fleet.y) * ratio
+                    time_left = 0.0
                     self._move_segments.append(
                         (fleet, start_x, start_y, fleet.x, fleet.y, wp.warp_speed)
                     )

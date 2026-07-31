@@ -1,5 +1,6 @@
 """Tests for game engine."""
 
+import pytest
 
 from stars.models.galaxy import Galaxy, Planet
 from stars.models.fleet import Fleet, Ship, ShipDesign, Waypoint
@@ -86,7 +87,13 @@ class TestScanner:
         ]
         galaxy = Galaxy(width=300, height=300, planets=planets)
 
-        design = ShipDesign(id=1, name="Scout", scanner_range=50)
+        design = ShipDesign(
+            id=1,
+            name="Scout",
+            scanner_range=50,
+            mass=100,
+            fuel_usage=(10, 25, 45, 70, 100, 140, 200, 280, 380, 500),
+        )
         ship = Ship(id=1, design_id=1)
         fleet = Fleet(id=1, name="Scout", owner_id=1, x=50, y=50, ships=[ship])
 
@@ -118,7 +125,13 @@ class TestTurnProcessor:
         race = Race(name="Test")
         player = Player(id=1, name="Test", race=race, home_world_id=1)
 
-        design = ShipDesign(id=1, name="Scout", scanner_range=50)
+        design = ShipDesign(
+            id=1,
+            name="Scout",
+            scanner_range=50,
+            mass=100,
+            fuel_usage=(10, 25, 45, 70, 100, 140, 200, 280, 380, 500),
+        )
         ship = Ship(id=1, design_id=1, fuel=100)
         fleet = Fleet(id=1, name="Scout", owner_id=1, x=50, y=50, ships=[ship])
 
@@ -165,24 +178,51 @@ class TestTurnProcessor:
         assert not fleet.is_moving()  # Arrived
         assert fleet.get_total_fuel() < initial_fuel  # Fuel consumed
 
-    def test_multi_waypoint_one_leg_per_turn(self):
-        """A fleet advances one waypoint per turn along its route."""
+    def test_warp_squared_speed(self):
+        """A fleet covers warp² LY per turn."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        fleet = game.fleets[0]
+        fleet.waypoints = [Waypoint(x=150, y=50, warp_speed=5)]  # 100 LY away
+
+        processor.process_movement()
+        assert fleet.x == pytest.approx(75)  # 25 LY covered
+        assert fleet.y == 50
+
+    def test_multi_waypoint_continues_through_taskless_waypoints(self):
+        """Turn-time left after a taskless waypoint flows into the next leg."""
         game = self.create_test_game()
         processor = TurnProcessor(game)
 
         fleet = game.fleets[0]
         fleet.waypoints = [
-            Waypoint(x=53, y=50, warp_speed=3),
-            Waypoint(x=53, y=53, warp_speed=3),
+            Waypoint(x=53, y=50, warp_speed=3),  # 3 LY at 9 LY/turn
+            Waypoint(x=53, y=53, warp_speed=3),  # 3 more
         ]
 
-        # Turn 1: reach the first waypoint only; the second remains queued
+        # Both waypoints fit in one turn's travel; the route completes.
         processor.process_movement()
-        assert (fleet.x, fleet.y) == (53, 50)
-        assert len(fleet.waypoints) == 1
-        assert (fleet.waypoints[0].x, fleet.waypoints[0].y) == (53, 53)
+        assert (fleet.x, fleet.y) == (53, 53)
+        assert not fleet.is_moving()
 
-        # Turn 2: reach the second waypoint and finish the route
+    def test_multi_waypoint_time_budget_spans_turns(self):
+        """A route longer than one turn's travel picks up where it left off."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        fleet = game.fleets[0]
+        fleet.waypoints = [
+            Waypoint(x=53, y=50, warp_speed=2),  # 3 LY at 4 LY/turn -> t=0.75
+            Waypoint(x=53, y=53, warp_speed=2),  # 1 LY more this turn
+        ]
+
+        # Turn 1: reach the first waypoint, then 1 LY down the second leg
+        processor.process_movement()
+        assert (fleet.x, fleet.y) == (53, 51)
+        assert len(fleet.waypoints) == 1
+
+        # Turn 2: finish the route
         processor.process_movement()
         assert (fleet.x, fleet.y) == (53, 53)
         assert not fleet.is_moving()

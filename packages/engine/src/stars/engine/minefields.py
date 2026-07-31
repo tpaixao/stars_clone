@@ -54,9 +54,12 @@ def _segment_overlap_ly(
 
 def process_mine_strikes(game: GameState, segments: List[MoveSegment]) -> None:
     """Roll mine strikes for fleets that crossed enemy fields this turn."""
+    struck: set = set()  # fleets already halted by a strike this turn
     for fleet, x0, y0, x1, y1, warp in segments:
         if warp <= rules.MINE_SAFE_WARP:
             continue
+        if fleet.id in struck:
+            continue  # a struck fleet stops; its later stretches never happen
         if game.get_fleet(fleet.id) is None:  # already gone (e.g. colonized)
             continue
         for field in game.minefields:
@@ -66,7 +69,8 @@ def process_mine_strikes(game: GameState, segments: List[MoveSegment]) -> None:
             overlap = _segment_overlap_ly(x0, y0, x1, y1, field.x, field.y, radius)
             if overlap <= 0:
                 continue
-            chance = min(1.0, rules.MINE_HIT_CHANCE_PER_LY * overlap)
+            # Independent per-LY rolls, compounded over the crossed stretch.
+            chance = 1.0 - (1.0 - rules.MINE_HIT_CHANCE_PER_LY) ** overlap
             if game.rng.random() >= chance:
                 continue
 
@@ -101,6 +105,7 @@ def process_mine_strikes(game: GameState, segments: List[MoveSegment]) -> None:
                 )
             if not fleet.ships:
                 game.remove_fleet(fleet.id)
+            struck.add(fleet.id)
             break  # one strike halts the fleet for the turn
 
     # Drop any fields eroded to nothing by strikes.

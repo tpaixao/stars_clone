@@ -183,6 +183,11 @@ export interface components {
                 [key: string]: number;
             };
             /**
+             * Mass
+             * @default 0
+             */
+            mass: number;
+            /**
              * Warp Efficiency
              * @default 0
              */
@@ -192,6 +197,11 @@ export interface components {
              * @default 0
              */
             fuel_bonus: number;
+            /**
+             * Fuel Usage
+             * @default []
+             */
+            fuel_usage: number[];
             /**
              * Kind
              * @default
@@ -336,6 +346,16 @@ export interface components {
             /** Warp Efficiency */
             warp_efficiency: number;
             /**
+             * Mass
+             * @default 0
+             */
+            mass: number;
+            /**
+             * Fuel Usage
+             * @default []
+             */
+            fuel_usage: number[];
+            /**
              * Beam Attack
              * @default 0
              */
@@ -414,6 +434,16 @@ export interface components {
             /** Warp Efficiency */
             warp_efficiency: number;
             /**
+             * Mass
+             * @default 0
+             */
+            mass: number;
+            /**
+             * Fuel Usage
+             * @default []
+             */
+            fuel_usage: number[];
+            /**
              * Beam Attack
              * @default 0
              */
@@ -486,6 +516,46 @@ export interface components {
             x?: number | null;
             /** Y */
             y?: number | null;
+        };
+        /**
+         * FleetTransferOrderIn
+         * @description Fuel/cargo between co-located own fleets; positive = give to target.
+         */
+        FleetTransferOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fleet_transfer";
+            /** Fleet Id */
+            fleet_id: number;
+            /** Target Fleet Id */
+            target_fleet_id: number;
+            /**
+             * Ironium
+             * @default 0
+             */
+            ironium: number;
+            /**
+             * Boranium
+             * @default 0
+             */
+            boranium: number;
+            /**
+             * Germanium
+             * @default 0
+             */
+            germanium: number;
+            /**
+             * Colonists
+             * @default 0
+             */
+            colonists: number;
+            /**
+             * Fuel
+             * @default 0
+             */
+            fuel: number;
         };
         /** FleetView */
         FleetView: {
@@ -585,6 +655,11 @@ export interface components {
             base_fuel: number;
             /** Base Scanner */
             base_scanner: number;
+            /**
+             * Mass
+             * @default 0
+             */
+            mass: number;
             /** Slots */
             slots: ("engine" | "weapon" | "defense" | "electronics" | "mechanical" | "general")[];
             /** Cost Resources */
@@ -703,7 +778,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {

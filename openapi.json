@@ -597,6 +597,11 @@
       "type": "object",
       "title": "Tech Requirements"
      },
+     "mass": {
+      "type": "integer",
+      "title": "Mass",
+      "default": 0
+     },
      "warp_efficiency": {
       "type": "number",
       "title": "Warp Efficiency",
@@ -606,6 +611,14 @@
       "type": "integer",
       "title": "Fuel Bonus",
       "default": 0
+     },
+     "fuel_usage": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Fuel Usage",
+      "default": []
      },
      "kind": {
       "type": "string",
@@ -891,6 +904,19 @@
       "type": "number",
       "title": "Warp Efficiency"
      },
+     "mass": {
+      "type": "integer",
+      "title": "Mass",
+      "default": 0
+     },
+     "fuel_usage": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Fuel Usage",
+      "default": []
+     },
      "beam_attack": {
       "type": "integer",
       "title": "Beam Attack",
@@ -1039,6 +1065,19 @@
      "warp_efficiency": {
       "type": "number",
       "title": "Warp Efficiency"
+     },
+     "mass": {
+      "type": "integer",
+      "title": "Mass",
+      "default": 0
+     },
+     "fuel_usage": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Fuel Usage",
+      "default": []
      },
      "beam_attack": {
       "type": "integer",
@@ -1189,6 +1228,56 @@
      "text"
     ],
     "title": "EventView"
+   },
+   "FleetTransferOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "fleet_transfer",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "target_fleet_id": {
+      "type": "integer",
+      "title": "Target Fleet Id"
+     },
+     "ironium": {
+      "type": "integer",
+      "title": "Ironium",
+      "default": 0
+     },
+     "boranium": {
+      "type": "integer",
+      "title": "Boranium",
+      "default": 0
+     },
+     "germanium": {
+      "type": "integer",
+      "title": "Germanium",
+      "default": 0
+     },
+     "colonists": {
+      "type": "integer",
+      "title": "Colonists",
+      "default": 0
+     },
+     "fuel": {
+      "type": "integer",
+      "title": "Fuel",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "target_fleet_id"
+    ],
+    "title": "FleetTransferOrderIn",
+    "description": "Fuel/cargo between co-located own fleets; positive = give to target."
    },
    "FleetView": {
     "properties": {
@@ -1421,6 +1510,11 @@
      "base_scanner": {
       "type": "number",
       "title": "Base Scanner"
+     },
+     "mass": {
+      "type": "integer",
+      "title": "Mass",
+      "default": 0
      },
      "slots": {
       "items": {
@@ -1725,6 +1819,9 @@
          "$ref": "#/components/schemas/TransferOrderIn"
         },
         {
+         "$ref": "#/components/schemas/FleetTransferOrderIn"
+        },
+        {
          "$ref": "#/components/schemas/LayMinesOrderIn"
         },
         {
@@ -1749,6 +1846,7 @@
          "colonize": "#/components/schemas/ColonizeOrderIn",
          "create_design": "#/components/schemas/CreateDesignOrderIn",
          "delete_design": "#/components/schemas/DeleteDesignOrderIn",
+         "fleet_transfer": "#/components/schemas/FleetTransferOrderIn",
          "gate_jump": "#/components/schemas/GateJumpOrderIn",
          "lay_mines": "#/components/schemas/LayMinesOrderIn",
          "merge": "#/components/schemas/MergeOrderIn",

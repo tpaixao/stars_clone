@@ -71,6 +71,25 @@ class TransferCargoOrder:
 
 
 @dataclass
+class TransferBetweenFleetsOrder:
+    """Move fuel and cargo between two co-located fleets of the same owner.
+
+    Positive amounts flow from ``fleet_id`` to ``target_fleet_id``; negative
+    amounts pull the other way. Transfers must fit what the giver carries
+    and the receiver can hold.
+    """
+
+    type: str = "fleet_transfer"
+    fleet_id: int = 0
+    target_fleet_id: int = 0
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+    colonists: int = 0
+    fuel: int = 0
+
+
+@dataclass
 class LayMinesOrder:
     """Toggle a fleet's mine-laying mode.
 
@@ -140,6 +159,7 @@ Order = Union[
     MergeFleetOrder,
     ColonizeOrder,
     TransferCargoOrder,
+    TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
     SetProductionOrder,
