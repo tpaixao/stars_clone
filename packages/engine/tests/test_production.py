@@ -180,6 +180,26 @@ class TestResearch:
         assert alice.research_field == "weapons"
         assert alice.research_budget_pct == 30
 
+    def test_all_six_fields_researchable(self):
+        game, alice, home = make_game()
+        assert set(alice.tech_levels) == {
+            "energy",
+            "weapons",
+            "propulsion",
+            "construction",
+            "electronics",
+            "biotechnology",
+        }
+        processor = TurnProcessor(game)
+        for field in ("energy", "biotechnology"):
+            order = SetResearchOrder(field=field, budget_pct=30)
+            result = processor.process_orders(
+                PlayerOrders(player_id=alice.id, turn=1, orders=[order])
+            )
+            assert result.order_results[0].success
+            apply_research(alice, budget=50, turn=1)
+            assert alice.tech_levels[field] == 1
+
     def test_research_funded_by_turn_processing(self):
         game, alice, home = make_game()
         processor = TurnProcessor(game)

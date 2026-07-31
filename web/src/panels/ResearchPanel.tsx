@@ -5,7 +5,14 @@
 import type { PlayerView } from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
-const FIELDS = ["weapons", "propulsion", "construction", "electronics"] as const;
+const FIELDS = [
+  "energy",
+  "weapons",
+  "propulsion",
+  "construction",
+  "electronics",
+  "biotechnology",
+] as const;
 type Field = (typeof FIELDS)[number];
 
 interface Unlockable {

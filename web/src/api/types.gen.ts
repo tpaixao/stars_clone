@@ -1015,7 +1015,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "weapons" | "propulsion" | "construction" | "electronics";
+            field: "energy" | "weapons" | "propulsion" | "construction" | "electronics" | "biotechnology";
             /**
              * Budget Pct
              * @default 15
@@ -1302,7 +1302,9 @@ export interface operations {
     delete_game_api_games__game_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path: {
                 game_id: string;
             };

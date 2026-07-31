@@ -169,6 +169,15 @@
        "type": "string",
        "title": "Game Id"
       }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
      }
     ],
     "responses": {
@@ -2350,10 +2359,12 @@
      "field": {
       "type": "string",
       "enum": [
+       "energy",
        "weapons",
        "propulsion",
        "construction",
-       "electronics"
+       "electronics",
+       "biotechnology"
       ],
       "title": "Field"
      },

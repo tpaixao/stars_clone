@@ -301,7 +301,13 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           (o) => o.type === "research",
           {
             type: "research",
-            field: action.field as "weapons" | "propulsion" | "construction" | "electronics",
+            field: action.field as
+              | "energy"
+              | "weapons"
+              | "propulsion"
+              | "construction"
+              | "electronics"
+              | "biotechnology",
             budget_pct: action.budgetPct,
           },
         ),

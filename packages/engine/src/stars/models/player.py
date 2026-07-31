@@ -6,7 +6,14 @@ from dataclasses import dataclass, field
 from typing import Optional, Set, Dict
 
 
-RESEARCH_FIELDS = ("weapons", "propulsion", "construction", "electronics")
+RESEARCH_FIELDS = (
+    "energy",
+    "weapons",
+    "propulsion",
+    "construction",
+    "electronics",
+    "biotechnology",
+)
 
 
 def default_tech_levels() -> Dict[str, int]:

@@ -272,7 +272,14 @@ class ProductionOrderIn(BaseModel):
 
 class ResearchOrderIn(BaseModel):
     type: Literal["research"]
-    field: Literal["weapons", "propulsion", "construction", "electronics"]
+    field: Literal[
+        "energy",
+        "weapons",
+        "propulsion",
+        "construction",
+        "electronics",
+        "biotechnology",
+    ]
     budget_pct: int = Field(default=15, ge=0, le=100)
 
 

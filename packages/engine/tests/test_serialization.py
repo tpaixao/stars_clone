@@ -176,6 +176,28 @@ class TestSerializer:
         assert restored.players[0].known_enemy_designs == {3, 7}
         assert restored.next_design_id == game.next_design_id
 
+    def test_pre_six_field_save_backfills_research_fields(self):
+        # Saves written before energy/biotechnology existed carry 4-field
+        # research dicts; loading must backfill the missing fields at 0.
+        game = create_new_game(["Alice", "Bob"], "small", seed=42)
+        serializer = Serializer()
+        data = serializer.game_to_dict(game)
+        for pdata in data["players"]:
+            for key in ("tech_levels", "research_progress"):
+                pdata[key] = {
+                    f: v
+                    for f, v in pdata[key].items()
+                    if f not in ("energy", "biotechnology")
+                }
+
+        restored = serializer.dict_to_game(data)
+
+        for player in restored.players:
+            assert player.tech_levels["energy"] == 0
+            assert player.tech_levels["biotechnology"] == 0
+            assert player.research_progress["energy"] == 0
+            assert player.research_progress["biotechnology"] == 0
+
     def test_save_load_orders(self):
         """Test saving and loading orders to file."""
         serializer = Serializer()

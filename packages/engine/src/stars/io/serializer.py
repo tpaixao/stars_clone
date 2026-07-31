@@ -316,10 +316,18 @@ class Serializer:
             known_planets=set(data.get("known_planets", [])),
             known_fleets=set(data.get("known_fleets", [])),
             known_enemy_designs=set(data.get("known_enemy_designs", [])),
-            tech_levels=data.get("tech_levels") or default_tech_levels(),
+            # Merge over the defaults so saves from before a research field
+            # existed (e.g. pre-energy/biotechnology) load with it at 0.
+            tech_levels={
+                **default_tech_levels(),
+                **(data.get("tech_levels") or {}),
+            },
             research_field=data.get("research_field", "construction"),
             research_budget_pct=data.get("research_budget_pct", 15),
-            research_progress=data.get("research_progress") or default_research_progress(),
+            research_progress={
+                **default_research_progress(),
+                **(data.get("research_progress") or {}),
+            },
             eliminated=data.get("eliminated", False),
         )
 
