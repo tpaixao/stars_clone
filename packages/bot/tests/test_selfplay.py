@@ -29,8 +29,9 @@ class TestSelfPlay:
 
     def test_finishes_a_game(self):
         # Seed-pinned gate: bot wars must be able to actually end a game.
-        # (Not every seed finishes inside 150 turns; this one does.)
-        game = play(num_players=2, seed=7, max_turns=150, verbose=False)
+        # (Not every seed finishes inside 150 turns; this one does. Re-pin
+        # after engine changes that alter game trajectories.)
+        game = play(num_players=2, seed=15, max_turns=150, verbose=False)
         assert game.status == "finished"
 
     def test_selfplay_is_deterministic(self):

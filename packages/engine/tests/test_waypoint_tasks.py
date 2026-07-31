@@ -131,6 +131,57 @@ class TestColonizeTask:
         assert any(e.kind == "waypoint_task_failed" for e in events)
 
 
+class TestMoveOrderCarriesTasks:
+    def test_colonize_task_survives_move_order(self):
+        # The full client path: the task arrives inside a MoveOrder, not by
+        # direct assignment to the fleet (regression: execute_move_order used
+        # to rebuild waypoints without copying the task).
+        game, alice, home = make_game()
+        target = find_habitable_unowned(game, alice.race)
+        fleet = add_colony_fleet(game, alice, target.x - 4, target.y)
+        order = MoveOrder(
+            fleet_id=fleet.id,
+            waypoints=[
+                Waypoint(
+                    target.x,
+                    target.y,
+                    warp_speed=5,
+                    task=WaypointTask(kind="colonize", planet_id=target.id),
+                )
+            ],
+        )
+
+        TurnProcessor(game).process_full_turn(
+            [PlayerOrders(player_id=alice.id, turn=game.turn, orders=[order])]
+        )
+
+        assert target.owner_id == alice.id
+        assert game.get_fleet(fleet.id) is None  # colony ship consumed
+
+    def test_transfer_task_survives_move_order(self):
+        game, alice, home = make_game()
+        fleet = add_colony_fleet(game, alice, home.x - 4, home.y, colonists=0)
+        order = MoveOrder(
+            fleet_id=fleet.id,
+            waypoints=[
+                Waypoint(
+                    home.x,
+                    home.y,
+                    warp_speed=5,
+                    task=WaypointTask(
+                        kind="transfer", planet_id=home.id, colonists=20_000
+                    ),
+                )
+            ],
+        )
+
+        TurnProcessor(game).process_full_turn(
+            [PlayerOrders(player_id=alice.id, turn=game.turn, orders=[order])]
+        )
+
+        assert fleet.get_total_cargo()["colonists"] == 20_000
+
+
 class TestTransferTask:
     def test_load_colonists_on_arrival(self):
         game, alice, home = make_game()

@@ -57,7 +57,9 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         return service.get_meta(game_id)
 
     @app.delete("/api/games/{game_id}", response_model=schemas.DeleteGameResponse)
-    def delete_game(game_id: str):
+    def delete_game(game_id: str, identity: dict = Depends(auth)):
+        if not identity["is_creator"]:
+            raise HTTPException(403, "Only the game creator can delete a game")
         return service.delete_game(game_id)
 
     @app.get("/api/games/{game_id}/view", response_model=schemas.PlayerViewResponse)

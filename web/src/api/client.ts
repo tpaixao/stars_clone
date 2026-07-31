@@ -28,15 +28,35 @@ export interface Session {
 }
 
 const SESSION_KEY = "stars.session";
+// Archive of every session ever entered, keyed by gameId. Leaving a game
+// keeps its token here so the lobby can still resume or delete it.
+const SESSIONS_KEY = "stars.sessions";
 
 export function loadSession(): Session | null {
   const raw = localStorage.getItem(SESSION_KEY);
   return raw ? (JSON.parse(raw) as Session) : null;
 }
 
+export function loadSessionArchive(): Record<string, Session> {
+  const raw = localStorage.getItem(SESSIONS_KEY);
+  return raw ? (JSON.parse(raw) as Record<string, Session>) : {};
+}
+
+export function dropFromSessionArchive(gameId: string): void {
+  const archive = loadSessionArchive();
+  delete archive[gameId];
+  localStorage.setItem(SESSIONS_KEY, JSON.stringify(archive));
+}
+
 export function saveSession(session: Session | null): void {
-  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  else localStorage.removeItem(SESSION_KEY);
+  if (session) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    const archive = loadSessionArchive();
+    archive[session.gameId] = session;
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(archive));
+  } else {
+    localStorage.removeItem(SESSION_KEY);
+  }
 }
 
 export class ApiError extends Error {
@@ -95,10 +115,12 @@ export const api = {
 
   gameMeta: (gameId: string) => request<GameMeta>(`/api/games/${gameId}`),
 
-  deleteGame: (gameId: string) =>
-    request<{ deleted: boolean; game_id: string }>(`/api/games/${gameId}`, {
-      method: "DELETE",
-    }),
+  deleteGame: (gameId: string, token: string) =>
+    request<{ deleted: boolean; game_id: string }>(
+      `/api/games/${gameId}`,
+      { method: "DELETE" },
+      token,
+    ),
 
   view: (s: Session) =>
     request<PlayerView>(`/api/games/${s.gameId}/view`, {}, s.token),

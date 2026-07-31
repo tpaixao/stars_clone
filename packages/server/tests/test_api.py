@@ -75,7 +75,7 @@ class TestLifecycle:
 
     def test_delete_game_removes_it(self, client):
         game_id, alice, _ = create_two_human_game(client)
-        resp = client.delete(f"/api/games/{game_id}")
+        resp = client.delete(f"/api/games/{game_id}", headers=bearer(alice["token"]))
         assert resp.status_code == 200, resp.text
         assert resp.json() == {"deleted": True, "game_id": game_id}
         # Gone from the list and from every per-game endpoint
@@ -89,8 +89,20 @@ class TestLifecycle:
             == 401
         )
 
-    def test_delete_missing_game_404(self, client):
-        assert client.delete("/api/games/does-not-exist").status_code == 404
+    def test_delete_requires_creator(self, client):
+        game_id, _, bob = create_two_human_game(client)
+        # No token at all -> rejected before reaching the service
+        assert client.delete(f"/api/games/{game_id}").status_code == 422
+        # A joined (non-creator) player may not delete
+        resp = client.delete(f"/api/games/{game_id}", headers=bearer(bob["token"]))
+        assert resp.status_code == 403
+        assert client.get(f"/api/games/{game_id}").status_code == 200
+
+    def test_delete_missing_game_rejects_token(self, client):
+        resp = client.delete(
+            "/api/games/does-not-exist", headers=bearer("no-such-token")
+        )
+        assert resp.status_code == 401
 
 
 class TestAuth:
@@ -193,6 +205,81 @@ class TestOrdersAndTurns:
         moved = next(f for f in view_a2["my_fleets"] if f["id"] == fleet["id"])
         assert moved["x"] == pytest.approx(fleet["x"] + 5)
         assert view_a2["order_results"][0]["success"] is True
+
+    def test_waypoint_task_survives_full_stack(self, client):
+        # A move order carrying an on-arrival task must keep the task all the
+        # way through schema -> serializer -> engine (regression: the engine's
+        # move handler used to drop it).
+        game_id, alice, bob = create_two_human_game(client)
+        view_a = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        fleet = view_a["my_fleets"][0]
+        home = view_a["my_planets"][0]
+
+        resp = client.put(
+            f"/api/games/{game_id}/orders",
+            json={
+                "turn": 1,
+                "orders": [
+                    {
+                        "type": "move",
+                        "fleet_id": fleet["id"],
+                        "waypoints": [
+                            {"x": fleet["x"] + 4, "y": fleet["y"], "warp_speed": 5},
+                            {
+                                "x": fleet["x"],
+                                "y": fleet["y"],
+                                "warp_speed": 5,
+                                "task": {
+                                    "kind": "transfer",
+                                    "planet_id": home["id"],
+                                    "colonists": 1000,
+                                },
+                            },
+                        ],
+                    }
+                ],
+            },
+            headers=bearer(alice["token"]),
+        )
+        assert resp.status_code == 200, resp.text
+        client.put(
+            f"/api/games/{game_id}/orders",
+            json={"turn": 1, "orders": []},
+            headers=bearer(bob["token"]),
+        )
+
+        # Turn 2: the first leg is done and the task still rides the
+        # remaining waypoint.
+        view_a2 = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        moved = next(f for f in view_a2["my_fleets"] if f["id"] == fleet["id"])
+        assert moved["waypoints"][0]["task"] == {
+            "kind": "transfer",
+            "planet_id": home["id"],
+            "ironium": 0,
+            "boranium": 0,
+            "germanium": 0,
+            "colonists": 1000,
+        }
+
+        # Turn 3: the fleet arrives home and the task fires. The starter
+        # scout has no cargo space, so it fails loudly with an event —
+        # proving the task executed.
+        for token in (alice["token"], bob["token"]):
+            client.put(
+                f"/api/games/{game_id}/orders",
+                json={"turn": 2, "orders": []},
+                headers=bearer(token),
+            )
+        view_a3 = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(alice["token"])
+        ).json()
+        assert any(
+            e["kind"] == "waypoint_task_failed" for e in view_a3["events"]
+        ), view_a3["events"]
 
     def test_invalid_orders_rejected_with_errors(self, client):
         game_id, alice, bob = create_two_human_game(client)

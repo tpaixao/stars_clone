@@ -11,6 +11,8 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const dispatch = useGameDispatch();
   const [warp, setWarp] = useState(5);
   const [colonists, setColonists] = useState(25000);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitShipIds, setSplitShipIds] = useState<number[]>([]);
   const mine = view != null && fleet.owner_id === view.player_id;
 
   if (!view) return null;
@@ -48,6 +50,16 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   // Co-located planets
   const at = (px: number, py: number) =>
     Math.hypot(px - fleet.x, py - fleet.y) <= 0.1;
+  // Other own fleets at this position, mergeable into this one.
+  const coLocatedOwnFleets = view.my_fleets.filter(
+    (f) => f.id !== fleet.id && at(f.x, f.y),
+  );
+  const stagedMerge = stagedOrders.find(
+    (o) => o.type === "merge" && o.target_fleet_id === fleet.id,
+  );
+  const stagedSplit = stagedOrders.find(
+    (o) => o.type === "split" && o.fleet_id === fleet.id,
+  );
   const atOwnPlanet = view.my_planets.find((p) => at(p.x, p.y));
   const atUnownedPlanet = [...view.scanned_planets, ...(view.known_planets ?? [])].find(
     (p) => p.owner_id == null && at(p.x, p.y),
@@ -265,6 +277,89 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                 Clear route
               </button>
             </div>
+          )}
+
+          {(fleet.ships.length > 1 || coLocatedOwnFleets.length > 0) && (
+            <>
+              <h4>Organize</h4>
+              <div className="button-row wrap">
+                {fleet.ships.length > 1 && (
+                  <button onClick={() => setSplitOpen(!splitOpen)}>
+                    {splitOpen ? "Cancel split" : "Split fleet…"}
+                  </button>
+                )}
+                {coLocatedOwnFleets.length > 0 && (
+                  <button
+                    disabled={stagedMerge != null}
+                    title="Merge every co-located fleet of yours into this one"
+                    onClick={() =>
+                      dispatch({
+                        type: "stage_merge",
+                        fleetIds: [fleet.id, ...coLocatedOwnFleets.map((f) => f.id)],
+                        targetFleetId: fleet.id,
+                      })
+                    }
+                  >
+                    {stagedMerge
+                      ? "✓ Merge staged"
+                      : `Merge ${coLocatedOwnFleets.length} fleet${
+                          coLocatedOwnFleets.length === 1 ? "" : "s"
+                        } here`}
+                  </button>
+                )}
+              </div>
+              {splitOpen && (
+                <div className="waypoint-list">
+                  <ul>
+                    {fleet.ships.map((s) => {
+                      const design = designs.get(s.design_id);
+                      const checked = splitShipIds.includes(s.id);
+                      return (
+                        <li key={s.id}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSplitShipIds(
+                                  checked
+                                    ? splitShipIds.filter((id) => id !== s.id)
+                                    : [...splitShipIds, s.id],
+                                )
+                              }
+                            />{" "}
+                            {design?.name ?? `design ${s.design_id}`} #{s.id}
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <button
+                    disabled={
+                      splitShipIds.length === 0 ||
+                      splitShipIds.length >= fleet.ships.length
+                    }
+                    onClick={() => {
+                      dispatch({
+                        type: "stage_split",
+                        fleetId: fleet.id,
+                        shipIds: splitShipIds,
+                        newFleetName: `${fleet.name} det.`,
+                      });
+                      setSplitOpen(false);
+                      setSplitShipIds([]);
+                    }}
+                  >
+                    Split {splitShipIds.length} ship
+                    {splitShipIds.length === 1 ? "" : "s"} into a new fleet
+                  </button>
+                  {splitShipIds.length >= fleet.ships.length && (
+                    <p className="muted">Leave at least one ship behind.</p>
+                  )}
+                  {stagedSplit && <p className="muted">A split is already staged.</p>}
+                </div>
+              )}
+            </>
           )}
 
           {hasMineLayer && (

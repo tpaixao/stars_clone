@@ -35,6 +35,11 @@ from ..engine.game import GameState
 from ..engine.scanner import ScanResult
 from ..engine.turn import OrderResult
 
+# Version of the full-game save format emitted by game_to_dict. Saves written
+# before this field existed load as version 1. Bump when a change needs a
+# load-time migration (adding fields with defaults does not).
+SAVE_SCHEMA_VERSION = 1
+
 
 class Serializer:
     """Handles JSON serialization and deserialization."""
@@ -452,6 +457,7 @@ class Serializer:
     def game_to_dict(self, game: GameState) -> Dict[str, Any]:
         """Convert full game state to a dictionary."""
         return {
+            "schema_version": SAVE_SCHEMA_VERSION,
             "turn": game.turn,
             "galaxy": self.galaxy_to_dict(game.galaxy),
             "players": [self.player_to_dict(p) for p in game.players],

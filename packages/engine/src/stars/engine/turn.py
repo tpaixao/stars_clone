@@ -344,7 +344,8 @@ class TurnProcessor:
         fleet = self.game.get_fleet(order.fleet_id)
         if fleet:
             fleet.waypoints = [
-                Waypoint(wp.x, wp.y, wp.warp_speed) for wp in order.waypoints
+                Waypoint(wp.x, wp.y, wp.warp_speed, task=wp.task)
+                for wp in order.waypoints
             ]
 
     def execute_split_order(self, order: SplitFleetOrder, player_id: int) -> None:

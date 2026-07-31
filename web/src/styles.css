@@ -156,6 +156,8 @@ input[type="number"] { width: 90px; }
 .messages .events li.clickable { cursor: pointer; }
 .messages .events li.clickable:hover { color: var(--accent); }
 .messages .events.errors li { color: var(--warn); }
+.messages h4 { margin: 8px 0 2px; }
+.messages .events.battles li { color: var(--warn); font-weight: 600; }
 
 /* --- tech tree --- */
 .tech-field { margin: 8px 0; }

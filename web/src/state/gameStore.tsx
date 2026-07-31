@@ -11,6 +11,7 @@ import {
 import type {
   GameMeta,
   Order,
+  OrdersDocument,
   PlayerView,
   ProductionItem,
   WaypointTask,
@@ -60,6 +61,13 @@ export type Action =
       task: WaypointTask | null;
     }
   | { type: "clear_waypoints"; fleetId: number }
+  | {
+      type: "stage_split";
+      fleetId: number;
+      shipIds: number[];
+      newFleetName: string;
+    }
+  | { type: "stage_merge"; fleetIds: number[]; targetFleetId: number }
   | { type: "stage_colonize"; fleetId: number; planetId: number }
   | { type: "stage_lay_mines"; fleetId: number; active: boolean }
   | { type: "stage_gate_jump"; fleetId: number; targetPlanetId: number }
@@ -95,8 +103,18 @@ function replaceOrAdd(orders: Order[], match: (o: Order) => boolean, next: Order
 
 function reducer(state: GameStateUI, action: Action): GameStateUI {
   switch (action.type) {
-    case "view_loaded":
-      return { ...state, view: action.view };
+    case "view_loaded": {
+      // First load of the session (page open or reload): restore any orders
+      // already staged on the server so a refresh doesn't lose them.
+      let stagedOrders = state.stagedOrders;
+      if (state.view === null && stagedOrders.length === 0) {
+        const doc = action.view.staged_orders as OrdersDocument | null | undefined;
+        if (doc && doc.turn === action.view.turn) {
+          stagedOrders = doc.orders;
+        }
+      }
+      return { ...state, view: action.view, stagedOrders };
+    }
     case "meta_loaded": {
       const me = action.meta.players.find(
         (p) => p.player_id === state.view?.player_id,
@@ -189,6 +207,33 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
             : state.targetingFleetId,
         stagedOrders: state.stagedOrders.filter(
           (o) => !(o.type === "move" && o.fleet_id === action.fleetId),
+        ),
+      };
+    case "stage_split":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "split" && o.fleet_id === action.fleetId,
+          {
+            type: "split",
+            fleet_id: action.fleetId,
+            ship_ids: action.shipIds,
+            new_fleet_name: action.newFleetName,
+          },
+        ),
+      };
+    case "stage_merge":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "merge" && o.target_fleet_id === action.targetFleetId,
+          {
+            type: "merge",
+            fleet_ids: action.fleetIds,
+            target_fleet_id: action.targetFleetId,
+          },
         ),
       };
     case "stage_colonize":

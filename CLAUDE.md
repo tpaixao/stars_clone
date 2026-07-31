@@ -110,7 +110,8 @@ cd web && npm run gen:api
   turn is buildable only next turn (the web designer shows it as PENDING).
 - Bot self-play finishing a game within 150 turns is seed-dependent (most
   seeds stall around the 60% planet threshold); `test_finishes_a_game` pins
-  seed 7, which does finish. Don't expect arbitrary seeds to.
+  a seed that does finish (currently 15). Don't expect arbitrary seeds to,
+  and re-pin after engine changes that alter game trajectories.
 - Windows checkout: ignore the LF/CRLF git warnings.
 
 ## Ship designer (post-MVP milestone, implemented)

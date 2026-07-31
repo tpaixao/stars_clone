@@ -1,10 +1,17 @@
 // Lobby: create a game (vs AI and/or humans) or join an open one.
 
 import { useEffect, useState } from "react";
-import { api, type GameListEntry, type Session } from "../api/client";
+import {
+  api,
+  dropFromSessionArchive,
+  loadSessionArchive,
+  type GameListEntry,
+  type Session,
+} from "../api/client";
 
 export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
   const [games, setGames] = useState<GameListEntry[]>([]);
+  const [archive, setArchive] = useState(loadSessionArchive);
   const [name, setName] = useState("My Game");
   const [playerName, setPlayerName] = useState("Player");
   const [size, setSize] = useState("small");
@@ -68,12 +75,16 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
   };
 
   const deleteGame = async (gameId: string, gameName: string) => {
+    const session = archive[gameId];
+    if (!session) return;
     if (!window.confirm(`Delete "${gameName}"? This permanently removes the game and cannot be undone.`))
       return;
     setBusy(true);
     setError(null);
     try {
-      await api.deleteGame(gameId);
+      await api.deleteGame(gameId, session.token);
+      dropFromSessionArchive(gameId);
+      setArchive(loadSessionArchive());
       refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -138,19 +149,30 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
                 {g.open_slots} open slot{g.open_slots === 1 ? "" : "s"}
               </span>
               <span className="game-actions">
-                {g.status === "lobby" && g.open_slots > 0 && (
+                {archive[g.game_id] && (
+                  <button
+                    disabled={busy}
+                    title="Re-enter this game with your saved seat"
+                    onClick={() => onEnter(archive[g.game_id])}
+                  >
+                    Resume
+                  </button>
+                )}
+                {g.status === "lobby" && g.open_slots > 0 && !archive[g.game_id] && (
                   <button disabled={busy} onClick={() => joinGame(g.game_id)}>
                     Join
                   </button>
                 )}
-                <button
-                  className="danger"
-                  disabled={busy}
-                  title="Delete this game permanently"
-                  onClick={() => deleteGame(g.game_id, g.name)}
-                >
-                  Delete
-                </button>
+                {archive[g.game_id] && (
+                  <button
+                    className="danger"
+                    disabled={busy}
+                    title="Delete this game permanently (creator only)"
+                    onClick={() => deleteGame(g.game_id, g.name)}
+                  >
+                    Delete
+                  </button>
+                )}
               </span>
             </li>
           ))}
