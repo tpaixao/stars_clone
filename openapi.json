@@ -119,6 +119,44 @@
     }
    }
   },
+  "/api/preview-race": {
+   "post": {
+    "summary": "Preview Race",
+    "operationId": "preview_race_api_preview_race_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PreviewRaceRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewRaceResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/games/{game_id}": {
    "get": {
     "summary": "Game Meta",
@@ -1593,6 +1631,16 @@
        }
       ],
       "title": "Name"
+     },
+     "race": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RaceView"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "type": "object",
@@ -2058,6 +2106,16 @@
       "type": "boolean",
       "title": "Is Ai",
       "default": false
+     },
+     "race": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RaceView"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "type": "object",
@@ -2336,6 +2394,49 @@
     ],
     "title": "PreviewDesignResponse"
    },
+   "PreviewRaceRequest": {
+    "properties": {
+     "race": {
+      "$ref": "#/components/schemas/RaceView"
+     }
+    },
+    "type": "object",
+    "required": [
+     "race"
+    ],
+    "title": "PreviewRaceRequest"
+   },
+   "PreviewRaceResponse": {
+    "properties": {
+     "valid": {
+      "type": "boolean",
+      "title": "Valid"
+     },
+     "points_remaining": {
+      "type": "integer",
+      "title": "Points Remaining"
+     },
+     "point_budget": {
+      "type": "integer",
+      "title": "Point Budget"
+     },
+     "errors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Errors"
+     }
+    },
+    "type": "object",
+    "required": [
+     "valid",
+     "points_remaining",
+     "point_budget",
+     "errors"
+    ],
+    "title": "PreviewRaceResponse"
+   },
    "ProductionItemModel": {
     "properties": {
      "item_type": {
@@ -2425,27 +2526,112 @@
       "title": "Ideal Gravity",
       "default": 50
      },
+     "gravity_low": {
+      "type": "integer",
+      "title": "Gravity Low",
+      "default": 0
+     },
+     "gravity_high": {
+      "type": "integer",
+      "title": "Gravity High",
+      "default": 100
+     },
      "ideal_temperature": {
       "type": "integer",
       "title": "Ideal Temperature",
       "default": 50
+     },
+     "temperature_low": {
+      "type": "integer",
+      "title": "Temperature Low",
+      "default": 0
+     },
+     "temperature_high": {
+      "type": "integer",
+      "title": "Temperature High",
+      "default": 100
      },
      "ideal_radiation": {
       "type": "integer",
       "title": "Ideal Radiation",
       "default": 50
      },
+     "radiation_low": {
+      "type": "integer",
+      "title": "Radiation Low",
+      "default": 0
+     },
+     "radiation_high": {
+      "type": "integer",
+      "title": "Radiation High",
+      "default": 100
+     },
+     "immunities": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Immunities",
+      "default": []
+     },
      "growth_rate": {
       "type": "number",
       "title": "Growth Rate",
       "default": 0.1
+     },
+     "colonists_per_resource": {
+      "type": "integer",
+      "title": "Colonists Per Resource",
+      "default": 1000
+     },
+     "colonists_per_factory": {
+      "type": "integer",
+      "title": "Colonists Per Factory",
+      "default": 2500
+     },
+     "factory_output": {
+      "type": "integer",
+      "title": "Factory Output",
+      "default": 1
+     },
+     "colonists_per_mine": {
+      "type": "integer",
+      "title": "Colonists Per Mine",
+      "default": 1000
+     },
+     "mine_output": {
+      "type": "number",
+      "title": "Mine Output",
+      "default": 1.0
+     },
+     "research_cost_multipliers": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Research Cost Multipliers",
+      "default": {}
+     },
+     "prt": {
+      "type": "string",
+      "title": "Prt",
+      "default": "JOAT"
+     },
+     "lrts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Lrts",
+      "default": []
      }
     },
     "type": "object",
     "required": [
      "name"
     ],
-    "title": "RaceView"
+    "title": "RaceView",
+    "description": "A race document (also accepted as input at game create/join)."
    },
    "ResearchOrderIn": {
     "properties": {

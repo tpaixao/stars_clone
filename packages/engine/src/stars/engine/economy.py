@@ -15,38 +15,44 @@ if TYPE_CHECKING:
     from .game import GameState
 
 
-def planet_resources(planet: Planet) -> int:
+def planet_resources(planet: Planet, race: Optional[Race] = None) -> int:
     """Resource output of a planet per turn.
 
-    Population works (1 resource per 1000 colonists) and operates factories
-    (each factory yields 1 resource, limited by available workers).
+    Population works (1 resource per ``colonists_per_resource``) and
+    operates factories (each yields ``factory_output``, limited by
+    available workers). Without a race the pre-wizard defaults apply.
     """
-    pop_resources = planet.population // rules.COLONISTS_PER_RESOURCE
-    operable_factories = min(
-        planet.factories, planet.population // rules.COLONISTS_PER_FACTORY
-    )
-    return pop_resources + operable_factories
+    cpr = race.colonists_per_resource if race else rules.COLONISTS_PER_RESOURCE
+    cpf = race.colonists_per_factory if race else rules.COLONISTS_PER_FACTORY
+    output = race.factory_output if race else 1
+    pop_resources = planet.population // cpr
+    operable_factories = min(planet.factories, planet.population // cpf)
+    return pop_resources + operable_factories * output
 
 
-def mining_rates(planet: Planet) -> Dict[str, int]:
+def mining_rates(planet: Planet, race: Optional[Race] = None) -> Dict[str, int]:
     """kT of each mineral the planet will extract this turn.
 
-    Each operable mine extracts concentration/100 kT per turn.
+    Each operable mine extracts ``concentration/100 * mine_output`` kT.
     """
-    operable_mines = min(planet.mines, planet.population // rules.COLONISTS_PER_MINE)
+    cpm = race.colonists_per_mine if race else rules.COLONISTS_PER_MINE
+    mine_output = race.mine_output if race else 1.0
+    operable_mines = min(planet.mines, planet.population // cpm)
     return {
-        mineral: max(0, int(operable_mines * getattr(planet, mineral) / 100))
+        mineral: max(
+            0, int(operable_mines * getattr(planet, mineral) / 100 * mine_output)
+        )
         for mineral in ("ironium", "boranium", "germanium")
     }
 
 
-def process_mining(planet: Planet) -> None:
+def process_mining(planet: Planet, race: Optional[Race] = None) -> None:
     """Extract minerals to the planet's surface stockpile and deplete deposits.
 
     Every MINERAL_DEPLETION_STEP kT cumulatively mined reduces that mineral's
     concentration by 1, floored at MIN_MINERAL_CONCENTRATION.
     """
-    for mineral, mined in mining_rates(planet).items():
+    for mineral, mined in mining_rates(planet, race).items():
         concentration = getattr(planet, mineral)
         if mined <= 0:
             continue
@@ -71,7 +77,11 @@ def grow_population(planet: Planet, race: Race, turn: int) -> Optional[GameEvent
     hab = habitability(race, planet)
 
     if hab <= 0:
-        deaths = max(1, int(planet.population * rules.HOSTILE_WORLD_DEATH_RATE))
+        # Any hab <= 0 world kills the base rate; negative hab kills faster.
+        rate = rules.HOSTILE_WORLD_DEATH_RATE + (
+            -hab * rules.HOSTILE_DEATH_PER_NEG_HAB
+        )
+        deaths = max(1, int(planet.population * rate))
         planet.population = max(0, planet.population - deaths)
     else:
         cap = int(rules.MAX_PLANET_POPULATION * hab / 100)

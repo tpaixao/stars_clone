@@ -20,6 +20,8 @@ export type WaypointTask = components["schemas"]["WaypointTask"];
 export type ProductionItem = components["schemas"]["ProductionItemModel"];
 export type CreateGameResponse = components["schemas"]["CreateGameResponse"];
 export type JoinGameResponse = components["schemas"]["JoinGameResponse"];
+export type RaceDoc = components["schemas"]["RaceView"];
+export type PreviewRaceResponse = components["schemas"]["PreviewRaceResponse"];
 
 export interface Session {
   gameId: string;
@@ -100,17 +102,23 @@ export const api = {
     name: string;
     galaxy_size: string;
     seed?: number | null;
-    players: { name: string; is_ai: boolean }[];
+    players: { name: string; is_ai: boolean; race?: RaceDoc | null }[];
   }) =>
     request<CreateGameResponse>("/api/games", {
       method: "POST",
       body: JSON.stringify(body),
     }),
 
-  joinGame: (gameId: string, name?: string) =>
+  joinGame: (gameId: string, name?: string, race?: RaceDoc | null) =>
     request<JoinGameResponse>(`/api/games/${gameId}/join`, {
       method: "POST",
-      body: JSON.stringify({ name: name ?? null }),
+      body: JSON.stringify({ name: name ?? null, race: race ?? null }),
+    }),
+
+  previewRace: (race: RaceDoc) =>
+    request<PreviewRaceResponse>("/api/preview-race", {
+      method: "POST",
+      body: JSON.stringify({ race }),
     }),
 
   gameMeta: (gameId: string) => request<GameMeta>(`/api/games/${gameId}`),

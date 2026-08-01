@@ -7,7 +7,14 @@ hunting through game logic.
 from __future__ import annotations
 
 # --- Habitability / population ---
-HAB_TOLERANCE = 50  # environment distance from ideal at which hab drops to 0
+HAB_TOLERANCE = 50  # legacy default band half-width (kept for reference)
+# Negative habitability (planet outside a race's band on some axis)
+HOSTILITY_PER_CLICK = 0.5  # negative hab per click outside the band
+MAX_HOSTILITY_PER_AXIS = 15.0
+MAX_TOTAL_HOSTILITY = 45.0
+# Extra death rate per point of negative habitability (on top of the base
+# HOSTILE_WORLD_DEATH_RATE that applies to any hab <= 0 world)
+HOSTILE_DEATH_PER_NEG_HAB = 0.001  # environment distance from ideal at which hab drops to 0
 MAX_PLANET_POPULATION = 1_000_000  # population cap at 100% habitability
 CROWDING_THRESHOLD = 0.25  # fraction of cap above which crowding slows growth
 HOSTILE_WORLD_DEATH_RATE = 0.05  # pop lost per turn on hab-0 worlds
@@ -45,6 +52,7 @@ COLONISTS_PER_KT = 100  # colonists per kT of cargo space
 # burned per ship = distance * engine usage[warp] * (dry mass + cargo kT)
 # / FUEL_COST_DIVISOR; usage curves live on engine components in shipyard.py.
 FUEL_COST_DIVISOR = 25000
+IFE_FUEL_FACTOR = 0.85  # IFE races burn 15% less fuel
 
 # --- Scanning ---
 PLANET_SCANNER_RANGE = 50.0  # flat scan range in LY from any populated planet

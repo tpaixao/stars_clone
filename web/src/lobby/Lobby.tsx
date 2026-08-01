@@ -6,12 +6,15 @@ import {
   dropFromSessionArchive,
   loadSessionArchive,
   type GameListEntry,
+  type RaceDoc,
   type Session,
 } from "../api/client";
+import { DEFAULT_RACE, RaceWizard } from "./RaceWizard";
 
 export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
   const [games, setGames] = useState<GameListEntry[]>([]);
   const [archive, setArchive] = useState(loadSessionArchive);
+  const [race, setRace] = useState<RaceDoc | null>(null);
   const [name, setName] = useState("My Game");
   const [playerName, setPlayerName] = useState("Player");
   const [size, setSize] = useState("small");
@@ -34,7 +37,7 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
     setError(null);
     try {
       const players = [
-        { name: playerName, is_ai: false },
+        { name: playerName, is_ai: false, race },
         ...Array.from({ length: Math.max(0, humanCount - 1) }, (_, i) => ({
           name: `Player ${i + 2}`,
           is_ai: false,
@@ -65,7 +68,7 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const joined = await api.joinGame(gameId, playerName);
+      const joined = await api.joinGame(gameId, playerName, race);
       onEnter({ gameId, playerId: joined.player_id, token: joined.token });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -126,6 +129,23 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
             />
           </label>
         </div>
+        <div className="button-row">
+          <button
+            onClick={() =>
+              setRace(
+                race ? null : { ...DEFAULT_RACE, name: `${playerName}'s Race` },
+              )
+            }
+          >
+            {race ? "Use default race" : "Customize race…"}
+          </button>
+        </div>
+        {race && <RaceWizard race={race} onChange={setRace} />}
+        <p className="muted">
+          {race
+            ? "This race is used when you create or join a game."
+            : "Playing the default race."}
+        </p>
         <button
           className="primary"
           disabled={busy || humanCount + aiCount < 2}

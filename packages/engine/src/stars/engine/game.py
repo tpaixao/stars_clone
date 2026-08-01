@@ -10,8 +10,8 @@ from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, ShipDesign
 from ..models.minefield import Minefield
-from ..models.player import Player
-from . import shipyard
+from ..models.player import Player, Race
+from . import racewizard, shipyard
 from .generator import GalaxyGenerator
 
 
@@ -119,6 +119,7 @@ def create_new_game(
     player_names: List[str],
     galaxy_size: str = "medium",
     seed: Optional[int] = None,
+    races: Optional[List[Optional[Race]]] = None,
 ) -> GameState:
     """Create a new game with the given players.
 
@@ -126,6 +127,8 @@ def create_new_game(
         player_names: Names for each player
         galaxy_size: "small", "medium", or "large"
         seed: Random seed for reproducibility
+        races: Optional custom race per player (None entries = default race).
+            Callers are responsible for validating via racewizard first.
     """
     # Size presets
     sizes = {
@@ -149,12 +152,19 @@ def create_new_game(
     # Create players
     players = []
     for i, name in enumerate(player_names):
-        race = generator.create_default_race(f"{name}'s Race")
+        race = races[i] if races and i < len(races) and races[i] else None
+        if race is None:
+            race = generator.create_default_race(f"{name}'s Race")
         player = Player(
             id=i + 1,
             name=name,
             race=race,
         )
+        # Trait-derived starting tech (e.g. IFE grants propulsion 1)
+        for tech_field, level in racewizard.starting_tech(race).items():
+            player.tech_levels[tech_field] = max(
+                player.tech_levels.get(tech_field, 0), level
+            )
         players.append(player)
 
     # Assign homeworlds

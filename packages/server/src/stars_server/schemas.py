@@ -103,12 +103,29 @@ class MinefieldView(BaseModel):
 
 
 class RaceView(BaseModel):
+    """A race document (also accepted as input at game create/join)."""
+
     name: str
     scanner_bonus: float = 0.0
     ideal_gravity: int = 50
+    gravity_low: int = 0
+    gravity_high: int = 100
     ideal_temperature: int = 50
+    temperature_low: int = 0
+    temperature_high: int = 100
     ideal_radiation: int = 50
+    radiation_low: int = 0
+    radiation_high: int = 100
+    immunities: List[str] = []
     growth_rate: float = 0.10
+    colonists_per_resource: int = 1000
+    colonists_per_factory: int = 2500
+    factory_output: int = 1
+    colonists_per_mine: int = 1000
+    mine_output: float = 1.0
+    research_cost_multipliers: Dict[str, float] = {}
+    prt: str = "JOAT"
+    lrts: List[str] = []
 
 
 class DesignStats(BaseModel):
@@ -345,6 +362,9 @@ class OrdersDocument(BaseModel):
 class PlayerSlotIn(BaseModel):
     name: str
     is_ai: bool = False
+    # Custom race for this slot (None = default race; AI slots without a
+    # race get a server-side preset)
+    race: Optional[RaceView] = None
 
 
 class CreateGameRequest(BaseModel):
@@ -363,6 +383,18 @@ class CreateGameResponse(BaseModel):
 
 class JoinGameRequest(BaseModel):
     name: Optional[str] = None
+    race: Optional[RaceView] = None
+
+
+class PreviewRaceRequest(BaseModel):
+    race: RaceView
+
+
+class PreviewRaceResponse(BaseModel):
+    valid: bool
+    points_remaining: int
+    point_budget: int
+    errors: List[str]
 
 
 class JoinGameResponse(BaseModel):

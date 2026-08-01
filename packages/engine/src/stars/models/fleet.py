@@ -134,6 +134,7 @@ class Fleet:
         designs: Dict[int, ShipDesign],
         colonists_per_kt: int = 100,
         divisor: int = 25000,
+        usage_multiplier: float = 1.0,
     ) -> int:
         """Fuel for traveling a distance at the given warp.
 
@@ -160,7 +161,7 @@ class Fleet:
                 + -(-s.cargo_colonists // colonists_per_kt)
             )
             total += distance * usage * (design.mass + cargo_kt)
-        return -(-int(total) // divisor)  # ceil
+        return -(-int(total * usage_multiplier) // divisor)  # ceil
 
     def get_total_fuel(self) -> int:
         """Get total fuel across all ships."""

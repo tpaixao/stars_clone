@@ -577,3 +577,118 @@ class TestShipDesigner:
             headers=bearer(alice["token"]),
         )
         assert resp.status_code == 422
+
+
+class TestRaces:
+    def test_preview_race_valid_and_invalid(self, client):
+        resp = client.post(
+            "/api/preview-race",
+            json={"race": {"name": "Plain"}},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["valid"] is True
+        assert body["points_remaining"] == body["point_budget"]
+
+        resp = client.post(
+            "/api/preview-race",
+            json={
+                "race": {
+                    "name": "Greedy",
+                    "growth_rate": 0.20,
+                    "factory_output": 2,
+                    "immunities": ["gravity", "temperature", "radiation"],
+                }
+            },
+        )
+        body = resp.json()
+        assert body["valid"] is False
+        assert any("over budget" in e for e in body["errors"])
+
+    def test_creator_race_shapes_game(self, client):
+        race = {
+            "name": "Hotworlders",
+            "ideal_temperature": 90,
+            "temperature_low": 60,
+            "temperature_high": 100,
+        }
+        resp = client.post(
+            "/api/games",
+            json={
+                "name": "Race Game",
+                "galaxy_size": "small",
+                "seed": 42,
+                "players": [
+                    {"name": "Alice", "is_ai": False, "race": race},
+                    {"name": "AI 1", "is_ai": True},
+                ],
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        created = resp.json()
+        view = client.get(
+            f"/api/games/{created['game_id']}/view",
+            headers=bearer(created["token"]),
+        ).json()
+        assert view["race"]["name"] == "Hotworlders"
+        assert view["race"]["temperature_low"] == 60
+        home = next(
+            p for p in view["my_planets"] if p["id"] == view["home_world_id"]
+        )
+        assert home["temperature"] == 90
+        assert home["hab"] == 100
+
+    def test_invalid_race_rejected_at_create(self, client):
+        resp = client.post(
+            "/api/games",
+            json={
+                "name": "Bad Race Game",
+                "galaxy_size": "small",
+                "players": [
+                    {
+                        "name": "Alice",
+                        "is_ai": False,
+                        "race": {"name": "Broken", "gravity_low": 90, "gravity_high": 20},
+                    },
+                    {"name": "AI 1", "is_ai": True},
+                ],
+            },
+        )
+        assert resp.status_code == 422
+        assert "gravity band" in resp.json()["detail"]
+
+    def test_join_with_race(self, client):
+        resp = client.post(
+            "/api/games",
+            json={
+                "name": "Join Race Game",
+                "galaxy_size": "small",
+                "seed": 42,
+                "players": [
+                    {"name": "Alice", "is_ai": False},
+                    {"name": "Bob", "is_ai": False},
+                ],
+            },
+        )
+        game_id = resp.json()["game_id"]
+        race = {"name": "Scoopers", "lrts": ["IFE"]}
+        joined = client.post(
+            f"/api/games/{game_id}/join", json={"name": "Bob", "race": race}
+        ).json()
+        view = client.get(
+            f"/api/games/{game_id}/view", headers=bearer(joined["token"])
+        ).json()
+        assert view["race"]["name"] == "Scoopers"
+        assert view["race"]["lrts"] == ["IFE"]
+        assert view["tech_levels"]["propulsion"] == 1  # IFE starting tech
+
+    def test_ai_preset_races_are_wizard_valid(self, client):
+        from stars.engine import racewizard
+        from stars.io.serializer import Serializer
+        from stars_bot.races import AI_PRESETS
+
+        ser = Serializer()
+        assert AI_PRESETS, "expected at least one AI preset race"
+        for preset in AI_PRESETS:
+            _, errors = racewizard.validate_race(ser.dict_to_race(preset))
+            assert errors == [], f"{preset['name']}: {errors}"

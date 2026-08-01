@@ -699,6 +699,12 @@ class TurnProcessor:
             if not fleet.is_moving():
                 continue
 
+            owner = self.game.get_player(fleet.owner_id)
+            usage_multiplier = (
+                rules.IFE_FUEL_FACTOR
+                if owner and "IFE" in owner.race.lrts
+                else 1.0
+            )
             time_left = 1.0  # fraction of the turn still available
             while fleet.waypoints and time_left > 1e-9:
                 wp = fleet.waypoints[0]
@@ -716,6 +722,7 @@ class TurnProcessor:
                     self.game.ship_designs,
                     colonists_per_kt=rules.COLONISTS_PER_KT,
                     divisor=rules.FUEL_COST_DIVISOR,
+                    usage_multiplier=usage_multiplier,
                 )
                 fuel_available = fleet.get_total_fuel()
                 if fuel_cost > fuel_available:
@@ -853,7 +860,8 @@ class TurnProcessor:
         ]
 
         for planet in owned:
-            economy.process_mining(planet)
+            owner = self.game.get_player(planet.owner_id)
+            economy.process_mining(planet, owner.race if owner else None)
 
         # Research: skim budget off each planet's output, credit per player
         research_budgets = {p.id: 0 for p in self.game.players}
@@ -862,7 +870,7 @@ class TurnProcessor:
             player = self.game.get_player(planet.owner_id)
             if player is None:
                 continue
-            resources = economy.planet_resources(planet)
+            resources = economy.planet_resources(planet, player.race)
             to_research = resources * player.research_budget_pct // 100
             research_budgets[player.id] += to_research
             production_funds[planet.id] = resources - to_research

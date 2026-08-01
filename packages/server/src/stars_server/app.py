@@ -50,7 +50,12 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     @app.post("/api/games/{game_id}/join", response_model=schemas.JoinGameResponse)
     def join_game(game_id: str, body: schemas.JoinGameRequest | None = None):
         name = body.name if body else None
-        return service.join_game(game_id, name)
+        race = body.race.model_dump() if body and body.race else None
+        return service.join_game(game_id, name, race)
+
+    @app.post("/api/preview-race", response_model=schemas.PreviewRaceResponse)
+    def preview_race(body: schemas.PreviewRaceRequest):
+        return service.preview_race(body.race.model_dump())
 
     @app.get("/api/games/{game_id}", response_model=schemas.GameMeta)
     def game_meta(game_id: str):

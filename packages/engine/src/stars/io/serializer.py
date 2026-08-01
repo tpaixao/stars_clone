@@ -272,20 +272,52 @@ class Serializer:
             "name": race.name,
             "scanner_bonus": race.scanner_bonus,
             "ideal_gravity": race.ideal_gravity,
+            "gravity_low": race.gravity_low,
+            "gravity_high": race.gravity_high,
             "ideal_temperature": race.ideal_temperature,
+            "temperature_low": race.temperature_low,
+            "temperature_high": race.temperature_high,
             "ideal_radiation": race.ideal_radiation,
+            "radiation_low": race.radiation_low,
+            "radiation_high": race.radiation_high,
+            "immunities": sorted(race.immunities),
             "growth_rate": race.growth_rate,
+            "colonists_per_resource": race.colonists_per_resource,
+            "colonists_per_factory": race.colonists_per_factory,
+            "factory_output": race.factory_output,
+            "colonists_per_mine": race.colonists_per_mine,
+            "mine_output": race.mine_output,
+            "research_cost_multipliers": dict(race.research_cost_multipliers),
+            "prt": race.prt,
+            "lrts": sorted(race.lrts),
         }
 
     def dict_to_race(self, data: Dict[str, Any]) -> Race:
-        """Convert a dictionary to a race."""
+        """Convert a dictionary to a race (pre-wizard dicts get defaults)."""
         return Race(
             name=data["name"],
             scanner_bonus=data.get("scanner_bonus", 0.0),
             ideal_gravity=data.get("ideal_gravity", 50),
+            gravity_low=data.get("gravity_low", 0),
+            gravity_high=data.get("gravity_high", 100),
             ideal_temperature=data.get("ideal_temperature", 50),
+            temperature_low=data.get("temperature_low", 0),
+            temperature_high=data.get("temperature_high", 100),
             ideal_radiation=data.get("ideal_radiation", 50),
+            radiation_low=data.get("radiation_low", 0),
+            radiation_high=data.get("radiation_high", 100),
+            immunities=set(data.get("immunities", [])),
             growth_rate=data.get("growth_rate", 0.10),
+            colonists_per_resource=data.get("colonists_per_resource", 1000),
+            colonists_per_factory=data.get("colonists_per_factory", 2500),
+            factory_output=data.get("factory_output", 1),
+            colonists_per_mine=data.get("colonists_per_mine", 1000),
+            mine_output=data.get("mine_output", 1.0),
+            research_cost_multipliers=dict(
+                data.get("research_cost_multipliers", {})
+            ),
+            prt=data.get("prt", "JOAT"),
+            lrts=set(data.get("lrts", [])),
         )
 
     # --- Player ---
@@ -771,7 +803,7 @@ class Serializer:
         from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
         from ..engine.minefields import minefield_radius
-        from ..engine.research import cost_for_level
+        from ..engine.research import cost_for_level, field_cost_multiplier
 
         player = game.get_player(player_id)
 
@@ -787,8 +819,10 @@ class Serializer:
         def planet_view(planet: Planet, redact_dynamic: bool = False) -> Dict[str, Any]:
             d = self.planet_to_dict(planet)
             d["hab"] = habitability(player.race, planet) if player else 0
-            d["resources_per_turn"] = planet_resources(planet)
-            d["mining_per_turn"] = mining_rates(planet)
+            owner = game.get_player(planet.owner_id) if planet.owner_id else None
+            owner_race = owner.race if owner else None
+            d["resources_per_turn"] = planet_resources(planet, owner_race)
+            d["mining_per_turn"] = mining_rates(planet, owner_race)
             if redact_dynamic:
                 # Out-of-scanner-range planets show only static survey data
                 d["owner_id"] = None
@@ -866,7 +900,7 @@ class Serializer:
             # duplicate the engine's cost formula
             "research_next_cost": (
                 {
-                    field: cost_for_level(level)
+                    field: cost_for_level(level, field_cost_multiplier(player, field))
                     for field, level in player.tech_levels.items()
                 }
                 if player
@@ -876,7 +910,9 @@ class Serializer:
             # current budget (same skim the economy phase applies)
             "research_per_turn": (
                 sum(
-                    planet_resources(p) * player.research_budget_pct // 100
+                    planet_resources(p, player.race)
+                    * player.research_budget_pct
+                    // 100
                     for p in game.galaxy.planets
                     if p.owner_id == player_id and p.population > 0
                 )

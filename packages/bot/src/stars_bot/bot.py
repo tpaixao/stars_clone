@@ -136,6 +136,8 @@ def _fleet_fuel_cost(
             + -(-s.get("cargo_colonists", 0) // COLONISTS_PER_KT)
         )
         total += dist * usage * (d.get("mass", 0) + cargo_kt)
+    if "IFE" in ((view.get("race") or {}).get("lrts") or []):
+        total *= IFE_FUEL_FACTOR
     return -(-int(total) // FUEL_COST_DIVISOR)
 
 
@@ -167,6 +169,7 @@ MINE_SAFE_WARP = 4  # mirrors rules.MINE_SAFE_WARP — keep in sync
 STARGATE_RANGE = 150.0  # mirrors rules.STARGATE_RANGE — keep in sync
 STARGATE_PROPULSION_TECH = 4  # mirrors rules.STARGATE_TECH["propulsion"]
 FUEL_COST_DIVISOR = 25000  # mirrors rules.FUEL_COST_DIVISOR — keep in sync
+IFE_FUEL_FACTOR = 0.85  # mirrors rules.IFE_FUEL_FACTOR — keep in sync
 
 # A move-order waypoint may carry an on-arrival task (contract shape):
 #   {"x", "y", "warp_speed", "task": {"kind": "colonize"|"transfer",

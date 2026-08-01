@@ -13,7 +13,7 @@ import threading
 import uuid
 from typing import Any, Dict, List, Optional
 
-from stars.engine import shipyard
+from stars.engine import racewizard, shipyard
 from stars.engine.game import GameState, create_new_game
 from stars.engine.scanner import Scanner
 from stars.engine.turn import TurnProcessor, TurnResult
@@ -21,6 +21,15 @@ from stars.io.serializer import Serializer
 
 from . import repository
 from .db import connect, init_db
+
+
+def _ai_preset_races() -> List[Dict[str, Any]]:
+    """Preset race documents for AI players (empty if the bot is absent)."""
+    try:
+        from stars_bot.races import AI_PRESETS
+    except Exception:
+        return []
+    return AI_PRESETS
 
 
 class ServiceError(Exception):
@@ -66,8 +75,20 @@ class GameService:
             raise ServiceError("A game needs at least one human player")
 
         game_id = uuid.uuid4().hex[:12]
+        races = []
+        ai_presets = _ai_preset_races()
+        ai_index = 0
+        for spec in players:
+            race_doc = spec.get("race")
+            if race_doc is None and spec.get("is_ai") and ai_presets:
+                race_doc = ai_presets[ai_index % len(ai_presets)]
+                ai_index += 1
+            races.append(self._checked_race(race_doc))
         game = create_new_game(
-            [p["name"] for p in players], galaxy_size=galaxy_size, seed=seed
+            [p["name"] for p in players],
+            galaxy_size=galaxy_size,
+            seed=seed,
+            races=races,
         )
 
         creator_token = secrets.token_urlsafe(16)
@@ -124,32 +145,97 @@ class GameService:
             "status": status,
         }
 
-    def join_game(self, game_id: str, name: Optional[str] = None) -> Dict[str, Any]:
+    def join_game(
+        self,
+        game_id: str,
+        name: Optional[str] = None,
+        race: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         token = secrets.token_urlsafe(16)
-        conn = connect(self.db_path)
-        try:
-            with conn:
-                row = repository.get_game(conn, game_id)
-                if row is None:
-                    raise ServiceError("Game not found", 404)
-                if row["status"] != "lobby":
-                    raise ServiceError("Game is not open for joining", 409)
-                claimed = repository.claim_open_slot(conn, game_id, token, name)
-                if claimed is None:
-                    raise ServiceError("No open slots", 409)
-                if repository.count_unclaimed_slots(conn, game_id) == 0:
-                    repository.set_game_status(conn, game_id, "active")
-                    started = True
-                else:
-                    started = False
-                player_id = claimed["player_id"]
-                player_name = claimed["name"]
-        finally:
-            conn.close()
+        checked_race = self._checked_race(race)
+        with self._lock(game_id):
+            conn = connect(self.db_path)
+            try:
+                with conn:
+                    row = repository.get_game(conn, game_id)
+                    if row is None:
+                        raise ServiceError("Game not found", 404)
+                    if row["status"] != "lobby":
+                        raise ServiceError("Game is not open for joining", 409)
+                    claimed = repository.claim_open_slot(conn, game_id, token, name)
+                    if claimed is None:
+                        raise ServiceError("No open slots", 409)
+                    player_id = claimed["player_id"]
+                    player_name = claimed["name"]
+                    if checked_race is not None:
+                        self._apply_race_to_slot(
+                            conn, game_id, row["current_turn"], player_id, checked_race
+                        )
+                    if repository.count_unclaimed_slots(conn, game_id) == 0:
+                        repository.set_game_status(conn, game_id, "active")
+                        started = True
+                    else:
+                        started = False
+            finally:
+                conn.close()
 
         if started:
             self._run_ai_players(game_id)
         return {"player_id": player_id, "token": token, "name": player_name}
+
+    def _checked_race(self, race_doc: Optional[Dict[str, Any]]):
+        """Validate and deserialize a race document (None passes through)."""
+        if race_doc is None:
+            return None
+        race = self._serializer.dict_to_race(race_doc)
+        _, errors = racewizard.validate_race(race)
+        if errors:
+            raise ServiceError("Invalid race: " + "; ".join(errors), 422)
+        return race
+
+    def _apply_race_to_slot(
+        self, conn, game_id: str, turn: int, player_id: int, race
+    ) -> None:
+        """Give a just-joined player their custom race in the stored state.
+
+        Only valid while the game is in the lobby: rewrites the player's
+        race, re-shapes their homeworld to the race's ideals, applies
+        trait-derived starting tech, and refreshes the stored views.
+        """
+        state_data = repository.load_state(conn, game_id, turn)
+        if state_data is None:
+            raise ServiceError("Game state missing", 500)
+        game = self._serializer.dict_to_game(state_data)
+        player = game.get_player(player_id)
+        if player is None:
+            raise ServiceError("Player missing from game state", 500)
+        player.race = race
+        for field, level in racewizard.starting_tech(race).items():
+            player.tech_levels[field] = max(player.tech_levels.get(field, 0), level)
+        home = (
+            game.galaxy.get_planet(player.home_world_id)
+            if player.home_world_id is not None
+            else None
+        )
+        if home is not None:
+            home.gravity = race.ideal_gravity
+            home.temperature = race.ideal_temperature
+            home.radiation = race.ideal_radiation
+        repository.save_state(
+            conn, game_id, game.turn, self._serializer.game_to_dict(game)
+        )
+        self._store_views(conn, game_id, game, results=None)
+
+    def preview_race(self, race_doc: Dict[str, Any]) -> Dict[str, Any]:
+        """Validate a prospective race; pure computation, no game needed."""
+        race = self._serializer.dict_to_race(race_doc)
+        points_remaining, errors = racewizard.validate_race(race)
+        return {
+            "valid": not errors,
+            "points_remaining": points_remaining,
+            "errors": errors,
+            "point_budget": racewizard.POINT_BUDGET,
+        }
 
     def delete_game(self, game_id: str) -> Dict[str, Any]:
         """Delete a game and all of its stored state.

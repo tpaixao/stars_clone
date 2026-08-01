@@ -14,10 +14,12 @@ packages/engine/src/stars/    stars-engine: pure-stdlib dataclasses, no deps
                  minefields.py (laying/decay/strikes),
                  research.py, habitability.py, scanner.py (fog of war),
                  shipyard.py (hull/component catalogs, compile_design,
-                 validate_design), generator.py,
+                 validate_design), racewizard.py (race point budget,
+                 trait catalog, validate_race), generator.py,
                  rules.py    <- ALL balance constants live here, only here
-                 (exception: hull/component stats live in shipyard.py's
-                 catalogs — the designer's own rules.py)
+                 (exceptions: hull/component stats live in shipyard.py's
+                 catalogs, race-wizard pricing in racewizard.py — each
+                 module is its own rules.py)
   io/serializer.py            <- THE contract: dict<->model for everything,
                  incl. turn_result_to_dict() = the fog-filtered player view
   cli/main.py    file-based hotseat CLI (doubles as the text client)
@@ -104,7 +106,8 @@ cd web && npm run gen:api
   colonists. Fleets refuel free in orbit of friendly planets.
 - The bot can't import the engine, so it mirrors a few contract constants in
   `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`, `MINE_SAFE_WARP = 4`,
-  `STARGATE_RANGE = 150`, `FUEL_COST_DIVISOR = 25000`) — keep them in sync
+  `STARGATE_RANGE = 150`, `FUEL_COST_DIVISOR = 25000`,
+  `IFE_FUEL_FACTOR = 0.85`) — keep them in sync
   with `rules.py` if those ever change. (The web client mirrors
   `STARGATE_RANGE` in `FleetPanel.tsx` too.)
 - Designs are created during turn processing: a `create_design` staged this
@@ -148,6 +151,27 @@ cd web && npm run gen:api
 - The legacy `attack`/`hit_points` design fields are derived properties
   (beam+torpedo, armor+shields) kept for old saves; the serializer reads
   them as fallbacks but no longer emits them in views.
+
+## Races (implemented)
+
+- `Race` carries per-axis habitability bands (low/ideal/high) + immunities,
+  growth rate, economy settings (colonists per resource/factory/mine,
+  factory/mine output), per-field research cost multipliers, and `prt`/`lrts`
+  trait storage. **Every default reproduces pre-wizard behavior**, so old
+  saves and default players are unchanged; `dict_to_race` backfills.
+- Habitability: comfort falls linearly from the ideal to the band edge
+  (geometric mean across axes); outside any band the planet is **negative**
+  (to −45, ≥1 click = at least −1) and colonists die faster the worse it is.
+- `engine/racewizard.py` prices deviations from the default template against
+  `POINT_BUDGET`; only implemented traits are selectable (PRT: JOAT; LRT:
+  IFE = −15% fuel + starting propulsion 1). Trait behaviors land with their
+  host features — keep `PRTS`/`LRTS` in sync as milestones add them.
+- Race documents ride `POST /api/games` player slots and `/join`;
+  `POST /api/preview-race` (unauthenticated, pure) validates and prices —
+  the web `RaceWizard.tsx` renders its output verbatim. AI slots without a
+  race get presets from `stars_bot/races.py` (plain dicts; a server test
+  pins them wizard-valid). Joining with a race rewrites the lobby-state
+  player + homeworld env + starting tech and refreshes stored views.
 
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 

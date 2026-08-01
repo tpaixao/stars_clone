@@ -39,6 +39,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preview-race": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Race */
+        post: operations["preview_race_api_preview_race_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}": {
         parameters: {
             query?: never;
@@ -683,6 +700,7 @@ export interface components {
         JoinGameRequest: {
             /** Name */
             name?: string | null;
+            race?: components["schemas"]["RaceView"] | null;
         };
         /** JoinGameResponse */
         JoinGameResponse: {
@@ -902,6 +920,7 @@ export interface components {
              * @default false
              */
             is_ai: boolean;
+            race?: components["schemas"]["RaceView"] | null;
         };
         /**
          * PlayerViewResponse
@@ -1012,6 +1031,21 @@ export interface components {
             errors: string[];
             stats?: components["schemas"]["DesignStats"] | null;
         };
+        /** PreviewRaceRequest */
+        PreviewRaceRequest: {
+            race: components["schemas"]["RaceView"];
+        };
+        /** PreviewRaceResponse */
+        PreviewRaceResponse: {
+            /** Valid */
+            valid: boolean;
+            /** Points Remaining */
+            points_remaining: number;
+            /** Point Budget */
+            point_budget: number;
+            /** Errors */
+            errors: string[];
+        };
         /** ProductionItemModel */
         ProductionItemModel: {
             /**
@@ -1049,7 +1083,10 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProductionItemModel"][];
         };
-        /** RaceView */
+        /**
+         * RaceView
+         * @description A race document (also accepted as input at game create/join).
+         */
         RaceView: {
             /** Name */
             name: string;
@@ -1064,20 +1101,97 @@ export interface components {
              */
             ideal_gravity: number;
             /**
+             * Gravity Low
+             * @default 0
+             */
+            gravity_low: number;
+            /**
+             * Gravity High
+             * @default 100
+             */
+            gravity_high: number;
+            /**
              * Ideal Temperature
              * @default 50
              */
             ideal_temperature: number;
+            /**
+             * Temperature Low
+             * @default 0
+             */
+            temperature_low: number;
+            /**
+             * Temperature High
+             * @default 100
+             */
+            temperature_high: number;
             /**
              * Ideal Radiation
              * @default 50
              */
             ideal_radiation: number;
             /**
+             * Radiation Low
+             * @default 0
+             */
+            radiation_low: number;
+            /**
+             * Radiation High
+             * @default 100
+             */
+            radiation_high: number;
+            /**
+             * Immunities
+             * @default []
+             */
+            immunities: string[];
+            /**
              * Growth Rate
              * @default 0.1
              */
             growth_rate: number;
+            /**
+             * Colonists Per Resource
+             * @default 1000
+             */
+            colonists_per_resource: number;
+            /**
+             * Colonists Per Factory
+             * @default 2500
+             */
+            colonists_per_factory: number;
+            /**
+             * Factory Output
+             * @default 1
+             */
+            factory_output: number;
+            /**
+             * Colonists Per Mine
+             * @default 1000
+             */
+            colonists_per_mine: number;
+            /**
+             * Mine Output
+             * @default 1
+             */
+            mine_output: number;
+            /**
+             * Research Cost Multipliers
+             * @default {}
+             */
+            research_cost_multipliers: {
+                [key: string]: number;
+            };
+            /**
+             * Prt
+             * @default JOAT
+             */
+            prt: string;
+            /**
+             * Lrts
+             * @default []
+             */
+            lrts: string[];
         };
         /** ResearchOrderIn */
         ResearchOrderIn: {
@@ -1330,6 +1444,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JoinGameResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_race_api_preview_race_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewRaceResponse"];
                 };
             };
             /** @description Validation Error */
