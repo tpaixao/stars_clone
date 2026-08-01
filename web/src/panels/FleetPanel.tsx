@@ -83,6 +83,9 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const atUnownedPlanet = [...view.scanned_planets, ...(view.known_planets ?? [])].find(
     (p) => p.owner_id == null && at(p.x, p.y),
   );
+  const atEnemyPlanet = view.scanned_planets.find(
+    (p) => p.owner_id != null && p.owner_id !== view.player_id && at(p.x, p.y),
+  );
 
   // Planet (if any) sitting at a given waypoint, for on-arrival task controls.
   const allKnownPlanets = [
@@ -234,14 +237,21 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                     (wpPlanet.hab ?? 0) >= 1;
                   const canTransfer =
                     wpPlanet != null && wpPlanet.owner_id === view.player_id;
+                  const canInvade =
+                    wpPlanet != null &&
+                    wpPlanet.owner_id != null &&
+                    wpPlanet.owner_id !== view.player_id &&
+                    cargo.colonists > 0;
                   const taskValue =
                     wp.task?.kind === "colonize"
                       ? "colonize"
-                      : wp.task?.kind === "transfer"
-                        ? wp.task.colonists > 0
-                          ? "load"
-                          : "unload"
-                        : "";
+                      : wp.task?.kind === "invade"
+                        ? "invade"
+                        : wp.task?.kind === "transfer"
+                          ? wp.task.colonists > 0
+                            ? "load"
+                            : "unload"
+                          : "";
                   const onTask = (value: string) => {
                     const planetId = wpPlanet?.id ?? 0;
                     let task: WaypointTask | null = null;
@@ -272,6 +282,15 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                         germanium: -cargo.germanium,
                         colonists: -cargo.colonists,
                       };
+                    } else if (value === "invade") {
+                      task = {
+                        kind: "invade",
+                        planet_id: planetId,
+                        ironium: 0,
+                        boranium: 0,
+                        germanium: 0,
+                        colonists: cargo.colonists,
+                      };
                     }
                     dispatch({
                       type: "stage_waypoint_task",
@@ -295,7 +314,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                       >
                         ✕
                       </button>
-                      {(canColonize || canTransfer) && (
+                      {(canColonize || canTransfer || canInvade) && (
                         <select
                           value={taskValue}
                           onChange={(e) => onTask(e.target.value)}
@@ -310,6 +329,9 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                           )}
                           {canTransfer && (
                             <option value="unload">Unload cargo on arrival</option>
+                          )}
+                          {canInvade && (
+                            <option value="invade">Invade on arrival</option>
                           )}
                         </select>
                       )}
@@ -580,6 +602,34 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
               {cargo.colonists <= 0 && (
                 <p className="muted">Load colonists at an owned planet first.</p>
               )}
+            </>
+          )}
+
+          {atEnemyPlanet && cargo.colonists > 0 && (
+            <>
+              <h4>Invade {atEnemyPlanet.name}</h4>
+              {atEnemyPlanet.starbase != null ? (
+                <p className="muted">
+                  A starbase protects {atEnemyPlanet.name} — destroy it first.
+                </p>
+              ) : (
+                <button
+                  onClick={() =>
+                    dispatch({
+                      type: "stage_invade",
+                      fleetId: fleet.id,
+                      planetId: atEnemyPlanet.id,
+                      colonists: cargo.colonists,
+                    })
+                  }
+                >
+                  Drop {cargo.colonists.toLocaleString()} troops
+                </button>
+              )}
+              <p className="muted">
+                Defenses thin the landing force; defenders fight at better
+                than 1:1 odds.
+              </p>
             </>
           )}
 

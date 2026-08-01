@@ -75,8 +75,40 @@ DISENGAGE_ROUNDS = 2
 TORPEDO_PIERCE_FRACTION = 0.5  # fraction of torpedo damage applied straight to armor
 TORPEDO_ACCURACY_MIN = 0.20  # accuracy clamp after the computer/jammer duel
 TORPEDO_ACCURACY_MAX = 0.95
-BOMBARDMENT_KILL_FACTOR = 50  # colonists killed per point of attack
-DEFENSE_MITIGATION = 0.05  # bombardment divisor grows by this per defense
+
+# --- Planetary defenses (M6: coverage model) ---
+# Tech-gated defense types: the planet uses the best type its owner's tech
+# allows. Coverage = 1 - (1 - unit_coverage)^defenses, i.e. each defense
+# unit independently stops its fraction of incoming ordnance.
+DEFENSE_TYPES = (
+    # (name, coverage per unit, tech requirements)
+    ("SDI", 0.0099, {}),
+    ("Missile Battery", 0.0199, {"energy": 5}),
+    ("Laser Battery", 0.0239, {"energy": 10}),
+    ("Planetary Shield", 0.0299, {"energy": 16}),
+)
+MAX_DEFENSES = 100  # defense units a planet can usefully build
+SMART_BOMB_COVERAGE_FACTOR = 0.5  # smart bombs halve effective coverage
+
+# --- Ground invasion ---
+INVASION_DEFENSE_FACTOR = 0.75  # troops lost on landing = coverage * this
+GROUND_DEFENSE_RATIO = 1.1  # each defending colonist is worth this many attackers
+INVASION_INSTALLATION_SURVIVAL = 0.5  # mines/factories surviving a capture
+
+# --- Terraforming ---
+# Each terraform click moves one env axis 1 point toward the owner's ideal.
+# Max total clicks per axis = min(biotechnology, paired field) * CLICKS_PER_TECH
+# (+ the Total Terraforming LRT bonus). Pairings mirror the original:
+# gravity<->propulsion, temperature<->energy, radiation<->weapons.
+TERRAFORM_COST = (25, 0, 0, 0)  # resources, ironium, boranium, germanium
+TERRAFORM_PAIRED_FIELD = {
+    "gravity": "propulsion",
+    "temperature": "energy",
+    "radiation": "weapons",
+}
+TERRAFORM_CLICKS_PER_TECH = 2
+TERRAFORM_TT_BONUS = 5  # extra clicks per axis with Total Terraforming
+TERRAFORM_TT_COST_FACTOR = 0.7  # TT races terraform 30% cheaper
 
 # --- Minefields ---
 MINE_DECAY = 10  # mines a field loses per turn (no active sweeping yet)

@@ -31,6 +31,7 @@ from ..models.orders import (
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
+    InvadeOrder,
     SetBattlePlanOrder,
     SetRelationOrder,
     SetProductionOrder,
@@ -89,6 +90,9 @@ class Serializer:
             "production_queue": [
                 self.production_item_to_dict(item) for item in planet.production_queue
             ],
+            "original_gravity": planet.original_gravity,
+            "original_temperature": planet.original_temperature,
+            "original_radiation": planet.original_radiation,
         }
 
     def dict_to_planet(self, data: Dict[str, Any]) -> Planet:
@@ -125,6 +129,9 @@ class Serializer:
                 self.dict_to_production_item(d)
                 for d in data.get("production_queue", [])
             ],
+            original_gravity=data.get("original_gravity"),
+            original_temperature=data.get("original_temperature"),
+            original_radiation=data.get("original_radiation"),
         )
 
     # --- Production ---
@@ -438,6 +445,10 @@ class Serializer:
             "cargo_capacity": design.cargo_capacity,
             "is_colonizer": design.is_colonizer,
             "mine_laying": design.mine_laying,
+            "bomb_kill_pct": design.bomb_kill_pct,
+            "bomb_smart_pct": design.bomb_smart_pct,
+            "bomb_min_kill": design.bomb_min_kill,
+            "bomb_installations": design.bomb_installations,
             "cost_resources": design.cost_resources,
             "cost_ironium": design.cost_ironium,
             "cost_boranium": design.cost_boranium,
@@ -492,6 +503,10 @@ class Serializer:
             cargo_capacity=data.get("cargo_capacity", 0),
             is_colonizer=data.get("is_colonizer", False),
             mine_laying=data.get("mine_laying", 0),
+            bomb_kill_pct=data.get("bomb_kill_pct", 0.0),
+            bomb_smart_pct=data.get("bomb_smart_pct", 0.0),
+            bomb_min_kill=data.get("bomb_min_kill", 0),
+            bomb_installations=data.get("bomb_installations", 0),
             cost_resources=data.get("cost_resources", 20),
             cost_ironium=data.get("cost_ironium", 0),
             cost_boranium=data.get("cost_boranium", 0),
@@ -550,6 +565,10 @@ class Serializer:
             "cargo": comp.cargo,
             "is_colonizer": comp.is_colonizer,
             "mine_laying": comp.mine_laying,
+            "bomb_kill_pct": comp.bomb_kill_pct,
+            "bomb_min_kill": comp.bomb_min_kill,
+            "bomb_installations": comp.bomb_installations,
+            "bomb_smart": comp.bomb_smart,
         }
 
     # --- Battles (structured per-round battle log) ---
@@ -831,6 +850,13 @@ class Serializer:
                 "fleet_id": order.fleet_id,
                 "target_planet_id": order.target_planet_id,
             }
+        elif isinstance(order, InvadeOrder):
+            return {
+                "type": "invade",
+                "fleet_id": order.fleet_id,
+                "planet_id": order.planet_id,
+                "colonists": order.colonists,
+            }
         elif isinstance(order, SetBattlePlanOrder):
             return {
                 "type": "battle_plan",
@@ -924,6 +950,12 @@ class Serializer:
                 fleet_id=data["fleet_id"],
                 target_planet_id=data["target_planet_id"],
             )
+        elif order_type == "invade":
+            return InvadeOrder(
+                fleet_id=data["fleet_id"],
+                planet_id=data["planet_id"],
+                colonists=data.get("colonists", 0),
+            )
         elif order_type == "battle_plan":
             return SetBattlePlanOrder(
                 fleet_id=data["fleet_id"],
@@ -991,6 +1023,7 @@ class Serializer:
         from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
         from ..engine.minefields import minefield_radius
+        from ..engine.planetary import defense_coverage
         from ..engine.research import cost_for_level, field_cost_multiplier
 
         player = game.get_player(player_id)
@@ -1011,6 +1044,13 @@ class Serializer:
             owner_race = owner.race if owner else None
             d["resources_per_turn"] = planet_resources(planet, owner_race)
             d["mining_per_turn"] = mining_rates(planet, owner_race)
+            # Defense coverage is shown only for the viewer's own planets
+            # (it would leak the owner's energy tech otherwise)
+            d["defense_coverage"] = (
+                round(defense_coverage(player, planet.defenses), 4)
+                if planet.owner_id == player_id
+                else 0.0
+            )
             if redact_dynamic:
                 # Out-of-scanner-range planets show only static survey data
                 d["owner_id"] = None

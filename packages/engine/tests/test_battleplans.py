@@ -2,7 +2,8 @@
 and the structured battle log."""
 
 from stars.engine import minefields, rules, shipyard
-from stars.engine.combat import hostile, process_bombardment, process_combat
+from stars.engine.combat import hostile, process_combat
+from stars.engine.planetary import process_bombing
 from stars.engine.game import create_new_game
 from stars.engine.scanner import Scanner
 from stars.engine.turn import TurnProcessor
@@ -276,18 +277,16 @@ class TestRelations:
         assert alice.relations[bob.id] == "friend"
         assert not result.order_results[1].success  # no self-relations
 
-    def test_bombardment_spares_non_enemies(self):
+    def test_bombing_spares_non_enemies(self):
         game, alice, bob = make_game()
         alice.relations[bob.id] = "neutral"
         bob_home = game.galaxy.get_planet(bob.home_world_id)
         bob_home.starbase = None
-        cruiser = register(
-            game, "Cruiser", 6, [1, 1, 9, 9, 9, 9, 10, 10, 10, None, None]
-        )
-        add_fleet(game, alice, cruiser, bob_home.x, bob_home.y)
+        bomber = register(game, "Bomber", 10, [1, 29, 29, None, None])
+        add_fleet(game, alice, bomber, bob_home.x, bob_home.y)
         pop_before = bob_home.population
 
-        process_bombardment(game)
+        process_bombing(game)
 
         assert bob_home.population == pop_before
 

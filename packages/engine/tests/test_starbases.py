@@ -1,7 +1,8 @@
 """Starbases: dock-gated production, orbital combat, repair."""
 
 from stars.engine import shipyard
-from stars.engine.combat import process_bombardment, process_combat
+from stars.engine.combat import process_combat
+from stars.engine.planetary import process_bombing
 from stars.engine.economy import dock_allows, item_unit_cost
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
@@ -175,22 +176,26 @@ class TestStarbaseCombat:
         process_combat(game)
         assert bob_home.starbase is None
 
+        # With the starbase down, a bomber can start killing colonists
+        bomber = register(
+            game, "Bomber", 10, [1, 29, 29, None, None], owner_id=alice.id
+        )
+        add_fleet(game, alice, bomber, bob_home.x, bob_home.y)
         pop_before = bob_home.population
-        process_bombardment(game)
+        process_bombing(game)
         assert bob_home.population < pop_before
 
-    def test_starbase_blocks_bombardment(self):
+    def test_starbase_blocks_bombing(self):
         game, alice, bob = make_game()
         bob_player = game.players[1]
         bob_home = game.galaxy.get_planet(bob_player.home_world_id)
-        cruiser = register(
-            game, "Raider", 6, [4, 4, 9, 9, 9, 9, 12, 12, 12, 18, None],
-            owner_id=alice.id,
+        bomber = register(
+            game, "Bomber", 10, [1, 29, 29, None, None], owner_id=alice.id
         )
-        add_fleet(game, alice, cruiser, bob_home.x, bob_home.y)
+        add_fleet(game, alice, bomber, bob_home.x, bob_home.y)
         pop_before = bob_home.population
 
-        process_bombardment(game)
+        process_bombing(game)
 
         assert bob_home.population == pop_before
 

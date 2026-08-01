@@ -70,6 +70,30 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
       (f) => Math.hypot(f.x - planet.x, f.y - planet.y) <= 0.1,
     ) ?? [];
 
+  // Terraforming: an axis is offered when its paired tech (or the TT
+  // trait) unlocks it and the planet is off this race's ideal.
+  // Mirrors rules.TERRAFORM_PAIRED_FIELD — keep in sync.
+  const TERRAFORM_PAIRED: Record<string, string> = {
+    gravity: "propulsion",
+    temperature: "energy",
+    radiation: "weapons",
+  };
+  const race = view?.race;
+  const tech = view?.tech_levels ?? {};
+  const hasTT = (race?.lrts ?? []).includes("TT");
+  const terraformAxes = (["gravity", "temperature", "radiation"] as const).filter(
+    (axis) => {
+      if (!mine || race == null) return false;
+      if ((race.immunities ?? []).includes(axis)) return false;
+      const unlocked =
+        hasTT ||
+        ((tech["biotechnology"] ?? 0) > 0 &&
+          (tech[TERRAFORM_PAIRED[axis]] ?? 0) > 0);
+      const idealKey = `ideal_${axis}` as "ideal_gravity" | "ideal_temperature" | "ideal_radiation";
+      return unlocked && planet[axis] !== race[idealKey];
+    },
+  );
+
   return (
     <div className="panel">
       <h3>
@@ -118,6 +142,15 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                   {planet.has_stargate && " · stargate"}
                 </td>
               </tr>
+              {(planet.defenses ?? 0) > 0 && (
+                <tr>
+                  <td>Defense coverage</td>
+                  <td>
+                    {Math.round((planet.defense_coverage ?? 0) * 100)}% of
+                    bombs &amp; troops stopped
+                  </td>
+                </tr>
+              )}
             </>
           )}
           {planet.starbase != null && (
@@ -179,6 +212,19 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                 <button onClick={() => addItem("stargate")}>+ Stargate</button>
               )}
           </div>
+          {terraformAxes.length > 0 && (
+            <div className="button-row wrap">
+              {terraformAxes.map((axis) => (
+                <button
+                  key={axis}
+                  title="Moves this axis 1 click toward your race's ideal"
+                  onClick={() => addItem(`terraform_${axis}` as ProductionItem["item_type"])}
+                >
+                  + Terraform {axis}
+                </button>
+              ))}
+            </div>
+          )}
           {!hasDock && !queue.some((q) => q.item_type === "starbase") && (
             <p className="muted">
               Ships need a starbase dock — queue a starbase first.

@@ -491,3 +491,107 @@ class TestDeterminism:
             scanned_planets=[make_planet(7, x=30, y=30, hab=70)],
         )
         assert compute_orders(view) == compute_orders(view)
+
+
+class TestPlanetaryWarfare:
+    """M6: bomber design/production, bombing runs, terraforming."""
+
+    BOMB_HULLS = HULLS + [
+        make_hull(10, "Bomber", ["engine", "bomb", "bomb", "defense", "electronics"])
+    ]
+    BOMB_COMPONENTS = COMPONENTS + [
+        make_component(
+            29, "M-70 Bomb", "bomb",
+            bomb_kill_pct=0.012, bomb_min_kill=600, bomb_installations=6,
+        )
+    ]
+
+    def test_designs_a_bomber_when_bombs_unlock(self):
+        view = make_view(hulls=self.BOMB_HULLS, components=self.BOMB_COMPONENTS)
+        doc = compute_orders(view)
+        designs = [
+            o for o in orders_of_type(doc, "create_design") if o["hull_id"] == 10
+        ]
+        assert len(designs) == 1
+        # Both bomb bays filled with the best bomb
+        assert designs[0]["slot_fills"][1:3] == [29, 29]
+
+    def test_builds_and_sends_a_bomber_at_an_enemy_planet(self):
+        home = make_planet(1, owner_id=1, population=250_000, starbase={"design_id": 3})
+        enemy = make_planet(9, x=70, y=70, owner_id=2, population=50_000)
+        bomber = make_design(
+            30, "Bomber B24", hull_id=10, bomb_kill_pct=0.024, bomb_min_kill=1200,
+        )
+        view = make_view(
+            ship_designs=DESIGNS + [bomber],
+            hulls=self.BOMB_HULLS,
+            components=self.BOMB_COMPONENTS,
+            my_planets=[home],
+            scanned_planets=[enemy],
+        )
+        doc = compute_orders(view)
+        items = [i for o in orders_of_type(doc, "production") for i in o["items"]]
+        assert any(
+            i["item_type"] == "ship" and i.get("design_id") == 30 for i in items
+        )
+
+        # An existing bomber flies at the enemy world instead of idling
+        view["my_fleets"] = [make_fleet(7, design_id=30, x=10, y=10)]
+        doc = compute_orders(view)
+        moves = orders_of_type(doc, "move")
+        assert any(
+            m["fleet_id"] == 7
+            and m.get("destination_x") == 70
+            and m.get("destination_y") == 70
+            for m in moves
+        )
+
+    def test_terraforms_only_when_tech_unlocks_the_axis(self):
+        home = make_planet(1, owner_id=1, population=250_000, gravity=40)
+        view = make_view(my_planets=[home])  # biotech 0: no terraforming
+        items = [i for o in orders_of_type(compute_orders(view), "production") for i in o["items"]]
+        assert not any(i["item_type"].startswith("terraform") for i in items)
+
+        view = make_view(
+            my_planets=[home],
+            tech_levels={
+                "weapons": 0, "propulsion": 2, "construction": 1,
+                "electronics": 0, "biotechnology": 2, "energy": 0,
+            },
+        )
+        items = [i for o in orders_of_type(compute_orders(view), "production") for i in o["items"]]
+        # gravity is off-ideal and propulsion+biotech are up: queue it
+        assert any(i["item_type"] == "terraform_gravity" for i in items)
+        # temperature/radiation are already ideal here
+        assert not any(i["item_type"] == "terraform_temperature" for i in items)
+
+
+class TestResearchLadder:
+    def test_colonization_first_then_the_ladder(self):
+        home = make_planet(1, owner_id=1, population=250_000)
+        # No colony design available yet -> construction
+        view = make_view(
+            my_planets=[home],
+            ship_designs=[make_design(1, "Scout")],
+            research_field="none",
+        )
+        assert orders_of_type(compute_orders(view), "research")[0]["field"] == "construction"
+
+        # With a colonizer, the ladder starts at weapons...
+        view = make_view(my_planets=[home], research_field="none")
+        assert orders_of_type(compute_orders(view), "research")[0]["field"] == "weapons"
+
+    def test_ladder_climbs_past_weapons_to_later_milestone_tech(self):
+        home = make_planet(1, owner_id=1, population=250_000)
+        levels = {
+            "weapons": 4, "propulsion": 0, "construction": 1,
+            "electronics": 0, "biotechnology": 0, "energy": 0,
+        }
+        view = make_view(my_planets=[home], tech_levels=levels, research_field="none")
+        # weapons 4 satisfied -> construction (the Bomber hull needs 4)
+        assert orders_of_type(compute_orders(view), "research")[0]["field"] == "construction"
+
+        levels = {**levels, "construction": 4}
+        view = make_view(my_planets=[home], tech_levels=levels, research_field="none")
+        # then biotechnology, which gates terraforming and smart bombs
+        assert orders_of_type(compute_orders(view), "research")[0]["field"] == "biotechnology"

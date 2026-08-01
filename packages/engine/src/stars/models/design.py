@@ -11,13 +11,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Tuple
 
-# Slot types. A slot of type "general" accepts any non-engine component;
-# every other slot accepts only components of exactly its type.
+# Slot types. A slot of type "general" accepts any non-engine, non-bomb
+# component; every other slot accepts only components of exactly its type
+# (bombs need dedicated bomb bays — bomber hulls).
 SLOT_ENGINE = "engine"
 SLOT_WEAPON = "weapon"
 SLOT_DEFENSE = "defense"
 SLOT_ELECTRONICS = "electronics"
 SLOT_MECHANICAL = "mechanical"
+SLOT_BOMB = "bomb"
 SLOT_GENERAL = "general"
 
 SLOT_TYPES = (
@@ -26,6 +28,7 @@ SLOT_TYPES = (
     SLOT_DEFENSE,
     SLOT_ELECTRONICS,
     SLOT_MECHANICAL,
+    SLOT_BOMB,
     SLOT_GENERAL,
 )
 
@@ -102,9 +105,17 @@ class Component:
     cargo: int = 0
     is_colonizer: bool = False
     mine_laying: int = 0  # mines deposited per turn while laying
+    # Bomb (planetary bombing, M6): kill fraction of population per run,
+    # minimum colonists killed per run, installations destroyed per run.
+    # Smart bombs halve the defense coverage applied against them but
+    # destroy no installations.
+    bomb_kill_pct: float = 0.0
+    bomb_min_kill: int = 0
+    bomb_installations: int = 0
+    bomb_smart: bool = False
 
     def fits_slot(self, slot_type: str) -> bool:
         """Whether this component may be mounted in a slot of the given type."""
         if slot_type == SLOT_GENERAL:
-            return self.slot != SLOT_ENGINE
+            return self.slot not in (SLOT_ENGINE, SLOT_BOMB)
         return self.slot == slot_type

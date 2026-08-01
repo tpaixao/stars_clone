@@ -9,8 +9,10 @@ separated so any client (web, CLI, AI) plays through the same JSON contract.
 ```
 packages/engine/src/stars/    stars-engine: pure-stdlib dataclasses, no deps
   models/        Planet, Fleet/Ship/ShipDesign, Player/Race, design.py
-                 (Hull/Component + slot types), orders, events
+                 (Hull/Component + slot types), battle.py (plans + log),
+                 orders, events
   engine/        turn.py (9-phase TurnProcessor), economy.py, combat.py,
+                 planetary.py (defenses/bombing/invasion),
                  minefields.py (laying/decay/strikes),
                  research.py, habitability.py, scanner.py (fog of war),
                  shipyard.py (hull/component catalogs, compile_design,
@@ -107,14 +109,19 @@ cd web && npm run gen:api
 - The bot can't import the engine, so it mirrors a few contract constants in
   `bot.py` (`DESIGN_CAP = 16`, `COLONISTS_PER_KT = 100`, `MINE_SAFE_WARP = 4`,
   `STARGATE_RANGE = 150`, `FUEL_COST_DIVISOR = 25000`,
-  `IFE_FUEL_FACTOR = 0.85`) — keep them in sync
+  `IFE_FUEL_FACTOR = 0.85`, `TERRAFORM_PAIRED`) — keep them in sync
   with `rules.py` if those ever change. (The web client mirrors
-  `STARGATE_RANGE` in `FleetPanel.tsx` too.)
+  `STARGATE_RANGE` in `FleetPanel.tsx` and `TERRAFORM_PAIRED` in
+  `PlanetPanel.tsx` too.)
+- The bot's research follows `RESEARCH_LADDER` in `bot.py`: colonization
+  first, then a fixed climb so later-milestone tech (bombs, the Bomber
+  hull, terraforming) is actually reachable. Extend it when a milestone
+  gates a feature behind new tech, or the bot will never use that feature.
 - Designs are created during turn processing: a `create_design` staged this
   turn is buildable only next turn (the web designer shows it as PENDING).
 - Bot self-play finishing a game within 150 turns is seed-dependent (most
   seeds stall around the 60% planet threshold); `test_finishes_a_game` pins
-  a seed that does finish (currently 22). Don't expect arbitrary seeds to,
+  a seed that does finish (currently 8). Don't expect arbitrary seeds to,
   and re-pin after engine changes that alter game trajectories.
 - Windows checkout: ignore the LF/CRLF git warnings.
 
@@ -163,9 +170,10 @@ cd web && npm run gen:api
   (geometric mean across axes); outside any band the planet is **negative**
   (to −45, ≥1 click = at least −1) and colonists die faster the worse it is.
 - `engine/racewizard.py` prices deviations from the default template against
-  `POINT_BUDGET`; only implemented traits are selectable (PRT: JOAT; LRT:
-  IFE = −15% fuel + starting propulsion 1). Trait behaviors land with their
-  host features — keep `PRTS`/`LRTS` in sync as milestones add them.
+  `POINT_BUDGET`; only implemented traits are selectable (PRT: JOAT; LRTs:
+  IFE = −15% fuel + starting propulsion 1, TT = Total Terraforming). Trait
+  behaviors land with their host features — keep `PRTS`/`LRTS` in sync as
+  milestones add them.
 - Race documents ride `POST /api/games` player slots and `/join`;
   `POST /api/preview-race` (unauthenticated, pure) validates and prices —
   the web `RaceWizard.tsx` renders its output verbatim. AI slots without a
@@ -195,6 +203,38 @@ cd web && npm run gen:api
   starbases heal themselves at `REPAIR_RATE_STARBASE`. Moving fleets don't
   repair.
 
+## Planetary warfare (M6, implemented)
+
+- **Bombs, not guns**: only `bomb`-slot components hurt planets, and they
+  fit only bomb-bay hulls (the Bomber). `engine/planetary.py` owns
+  bombing/invasion; `combat.process_bombardment` is gone. Bombing runs
+  each turn a bomber orbits an enemy planet with no starbase and no armed
+  garrison: kills `max(pop * kill%, min_kill) * (1 - coverage)` plus a
+  smart-bomb channel at halved coverage, and destroys
+  `installations * (1 - coverage)` (defenses first, then mines/factories).
+- **Coverage defenses**: `rules.DEFENSE_TYPES` is tech-gated (SDI →
+  Missile Battery → Laser Battery → Planetary Shield on energy); a planet
+  uses the best type its owner's tech allows and coverage compounds as
+  `1 - (1 - unit)^defenses`, capped at `MAX_DEFENSES`. The view exposes
+  `defense_coverage` for the viewer's own planets only (it would leak the
+  owner's energy tech otherwise).
+- **Ground invasion**: `InvadeOrder` (or an `invade` waypoint task) drops
+  colonists. Defenses kill `coverage * INVASION_DEFENSE_FACTOR` of the
+  drop, survivors trade against `pop * GROUND_DEFENSE_RATIO`, and a
+  capture keeps `INVASION_INSTALLATION_SURVIVAL` of mines/factories with
+  defenses razed. A starbase blocks invasion outright; you must be at war
+  (relations) to invade or bomb.
+- **Terraforming**: `terraform_gravity/temperature/radiation` production
+  items move one axis 1 click toward the owner's race ideal. Total clicks
+  per axis are capped at `min(biotechnology, paired field) *
+  TERRAFORM_CLICKS_PER_TECH` from the planet's *original* value
+  (`Planet.original_*`, snapshotted on the first click), paired
+  gravity↔propulsion / temperature↔energy / radiation↔weapons. The
+  Total Terraforming LRT adds flat clicks and cuts the cost. Items that
+  can never complete (past the limit/ideal, or defenses at the cap) are
+  dropped from the queue with a `production_skipped` event rather than
+  stalling it.
+
 ## Combat & relations (M5, implemented)
 
 - **Design tokens**: a battle groups each fleet's ships by design into
@@ -216,7 +256,7 @@ cd web && npm run gen:api
 - **Relations**: `Player.relations` (friend/neutral/enemy per player;
   missing = enemy, so old saves stay everyone-hostile) set via
   `SetRelationOrder`. A battle happens when EITHER side calls the other an
-  enemy; bombardment requires the attacker to call the planet owner an
+  enemy; bombing/invading requires the attacker to call the planet owner an
   enemy; a friend's minefields are safe and their stargates usable.
 - **Battle log**: every battle appends a `BattleRecord` (tokens +
   per-round fire/flee actions) to `game.battles`, serialized in saves and
@@ -229,13 +269,16 @@ cd web && npm run gen:api
 
 Fleets follow a multi-waypoint route (`Fleet.waypoints`, warp² LY/turn with
 continuation through taskless waypoints, per-leg warp). A waypoint may carry
-an on-arrival `WaypointTask` (colonize/transfer) — executed in
+an on-arrival `WaypointTask` (colonize/transfer/invade) — executed in
 `TurnProcessor.process_waypoint_tasks` after movement, before combat, by
-replaying the existing colonize/transfer handlers; standalone immediate
-colonize/transfer orders still work too. Combat: torpedo accuracy is an
-expected-value multiplier (no per-shot rolls); no per-component battle
+replaying the matching order handler; standalone immediate
+colonize/transfer/invade orders still work too. Combat: torpedo accuracy is
+an expected-value multiplier (no per-shot rolls); no per-component battle
 damage; disengaging tokens withhold fire while fleeing; no 10×10 tactical
-board yet (M5's battle log is VCR-ready). Minefields exist (a `mine_laying`
+board yet (M5's battle log is VCR-ready). Planetary warfare: bombing is a
+single aggregate run per turn (no per-bomb sequencing), invasion resolves in
+one shot with no multi-turn siege, and terraforming has no
+"deterraforming" of enemy worlds. Minefields exist (a `mine_laying`
 ship toggled via `LayMinesOrder` deposits a circular field while stationary;
 fleets crossing a non-friend's field above `MINE_SAFE_WARP` risk a damaging
 strike that halts them), but with simplifications: no active sweeping

@@ -116,6 +116,21 @@ class GateJumpOrder:
 
 
 @dataclass
+class InvadeOrder:
+    """Drop colonists from a co-located fleet onto an enemy planet.
+
+    The drop runs the ground-combat math: planetary defenses kill part of
+    the landing force, then attackers trade against defenders at the
+    ground-combat ratio. A starbase blocks invasion entirely.
+    """
+
+    type: str = "invade"
+    fleet_id: int = 0
+    planet_id: int = 0
+    colonists: int = 0
+
+
+@dataclass
 class SetBattlePlanOrder:
     """Set a fleet's battle plan (tactic + target priority).
 
@@ -189,6 +204,7 @@ Order = Union[
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
+    InvadeOrder,
     SetBattlePlanOrder,
     SetRelationOrder,
     SetProductionOrder,

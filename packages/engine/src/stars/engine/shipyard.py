@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 from ..models.design import (
     Component,
     Hull,
+    SLOT_BOMB,
     SLOT_ELECTRONICS,
     SLOT_ENGINE,
     SLOT_GENERAL,
@@ -173,6 +174,20 @@ HULLS: Dict[int, Hull] = {
             tech_requirements={"construction": 6},
             is_starbase=True,
             dock_capacity=-1,
+        ),
+        # Bomber: the only hull with bomb bays (bombs fit nowhere else).
+        Hull(
+            id=10,
+            name="Bomber",
+            mass=32,
+            base_armor=60,
+            base_fuel=150,
+            slots=(SLOT_ENGINE, SLOT_BOMB, SLOT_BOMB, SLOT_DEFENSE, SLOT_ELECTRONICS),
+            cost_resources=35,
+            cost_ironium=18,
+            cost_boranium=10,
+            cost_germanium=8,
+            tech_requirements={"construction": 4},
         ),
         Hull(
             id=6,
@@ -383,6 +398,28 @@ COMPONENTS: Dict[int, Component] = {
             cost_resources=12, cost_ironium=8, cost_boranium=4,
             tech_requirements={"construction": 2},
         ),
+        # Bombs (weapons-gated; the Smart Bomb also needs biotechnology).
+        # kill_pct is reduced by the target's defense coverage; min_kill is
+        # the per-run floor; smart bombs halve effective coverage but
+        # destroy no installations.
+        Component(
+            id=28, name="Lady Finger Bomb", mass=15, slot=SLOT_BOMB,
+            bomb_kill_pct=0.006, bomb_min_kill=300, bomb_installations=2,
+            cost_resources=10, cost_ironium=1, cost_boranium=9,
+            tech_requirements={"weapons": 2},
+        ),
+        Component(
+            id=29, name="M-70 Bomb", mass=15, slot=SLOT_BOMB,
+            bomb_kill_pct=0.012, bomb_min_kill=600, bomb_installations=6,
+            cost_resources=15, cost_ironium=1, cost_boranium=14,
+            tech_requirements={"weapons": 6},
+        ),
+        Component(
+            id=30, name="Smart Bomb", mass=15, slot=SLOT_BOMB,
+            bomb_kill_pct=0.013, bomb_smart=True,
+            cost_resources=18, cost_ironium=1, cost_boranium=13, cost_germanium=3,
+            tech_requirements={"weapons": 5, "biotechnology": 4},
+        ),
     )
 }
 
@@ -534,6 +571,10 @@ def compile_design(
         cargo_capacity=sum(c.cargo for c in components),
         is_colonizer=any(c.is_colonizer for c in components),
         mine_laying=sum(c.mine_laying for c in components),
+        bomb_kill_pct=sum(c.bomb_kill_pct for c in components if not c.bomb_smart),
+        bomb_smart_pct=sum(c.bomb_kill_pct for c in components if c.bomb_smart),
+        bomb_min_kill=sum(c.bomb_min_kill for c in components),
+        bomb_installations=sum(c.bomb_installations for c in components),
         cost_resources=hull.cost_resources + sum(c.cost_resources for c in components),
         cost_ironium=hull.cost_ironium + sum(c.cost_ironium for c in components),
         cost_boranium=hull.cost_boranium + sum(c.cost_boranium for c in components),

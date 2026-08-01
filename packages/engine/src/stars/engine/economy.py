@@ -7,7 +7,8 @@ from typing import Dict, Optional, Tuple, TYPE_CHECKING
 from ..models.events import GameEvent
 from ..models.fleet import Fleet, Ship
 from ..models.galaxy import Planet
-from ..models.player import Race
+from ..models.player import Player, Race
+from ..models.production import TERRAFORM_ITEM_AXES
 from . import rules
 from .habitability import habitability
 
@@ -108,6 +109,44 @@ def grow_population(planet: Planet, race: Race, turn: int) -> Optional[GameEvent
     return None
 
 
+def terraform_limit(player: Player, axis: str) -> int:
+    """Max clicks this player may move an axis away from its original value.
+
+    Gated on biotechnology paired with the axis's field (gravity<->propulsion,
+    temperature<->energy, radiation<->weapons); the Total Terraforming LRT
+    adds a flat bonus (usable even at tech 0).
+    """
+    paired = rules.TERRAFORM_PAIRED_FIELD[axis]
+    base = min(
+        player.tech_levels.get("biotechnology", 0),
+        player.tech_levels.get(paired, 0),
+    )
+    clicks = base * rules.TERRAFORM_CLICKS_PER_TECH
+    if "TT" in player.race.lrts:
+        clicks += rules.TERRAFORM_TT_BONUS
+    return clicks
+
+
+def terraform_blocker(
+    game: "GameState", planet: Planet, axis: str
+) -> Optional[str]:
+    """Why one more terraform click on this axis cannot run, or None."""
+    owner = game.get_player(planet.owner_id) if planet.owner_id else None
+    if owner is None:
+        return "planet is unowned"
+    race = owner.race
+    if axis in race.immunities:
+        return f"your race is immune to {axis}"
+    value = getattr(planet, axis)
+    ideal = getattr(race, f"ideal_{axis}")
+    if value == ideal:
+        return f"{axis} is already ideal"
+    step = 1 if ideal > value else -1
+    if abs(value + step - planet.original_env(axis)) > terraform_limit(owner, axis):
+        return f"the {axis} terraform limit is reached (research further)"
+    return None
+
+
 def item_unit_cost(
     game: "GameState",
     item_type: str,
@@ -128,6 +167,12 @@ def item_unit_cost(
         return rules.DEFENSE_COST
     if item_type == "stargate":
         return rules.STARGATE_COST
+    if item_type in TERRAFORM_ITEM_AXES:
+        res, ir, bo, ge = rules.TERRAFORM_COST
+        owner = game.get_player(planet.owner_id) if planet and planet.owner_id else None
+        if owner is not None and "TT" in owner.race.lrts:
+            res = max(1, int(res * rules.TERRAFORM_TT_COST_FACTOR))
+        return (res, ir, bo, ge)
     if item_type == "ship":
         design = game.ship_designs[design_id]
         return (
@@ -193,6 +238,38 @@ def process_production(game: "GameState", planet: Planet, available: int) -> Non
                     )
                 )
                 return
+
+        # Items that can never complete are skipped (not stalled on): a
+        # terraform click past the ideal/limit, or defenses at the cap.
+        if not item.minerals_paid:
+            skip_reason = None
+            if item.item_type in TERRAFORM_ITEM_AXES:
+                skip_reason = terraform_blocker(
+                    game, planet, TERRAFORM_ITEM_AXES[item.item_type]
+                )
+            elif (
+                item.item_type == "defense"
+                and planet.defenses >= rules.MAX_DEFENSES
+            ):
+                skip_reason = (
+                    f"the maximum of {rules.MAX_DEFENSES} defenses is built"
+                )
+            if skip_reason:
+                game.events.append(
+                    GameEvent(
+                        turn=game.turn,
+                        kind="production_skipped",
+                        text=(
+                            f"{planet.name} skipped {item.item_type}: "
+                            f"{skip_reason}."
+                        ),
+                        player_id=planet.owner_id,
+                        x=planet.x,
+                        y=planet.y,
+                    )
+                )
+                planet.production_queue.pop(0)
+                continue
 
         if not item.minerals_paid:
             if (
@@ -275,6 +352,30 @@ def _complete_unit(
         return
     if item_type == "defense":
         planet.defenses += 1
+        return
+    if item_type in TERRAFORM_ITEM_AXES:
+        axis = TERRAFORM_ITEM_AXES[item_type]
+        owner = game.get_player(planet.owner_id)
+        # Snapshot the pre-terraforming value the first time an axis moves
+        # (the anchor for the tech-based terraform limit).
+        if getattr(planet, f"original_{axis}") is None:
+            setattr(planet, f"original_{axis}", getattr(planet, axis))
+        value = getattr(planet, axis)
+        ideal = getattr(owner.race, f"ideal_{axis}")
+        setattr(planet, axis, value + (1 if ideal > value else -1))
+        game.events.append(
+            GameEvent(
+                turn=game.turn,
+                kind="terraformed",
+                text=(
+                    f"{planet.name} {axis} terraformed to "
+                    f"{getattr(planet, axis)}."
+                ),
+                player_id=planet.owner_id,
+                x=planet.x,
+                y=planet.y,
+            )
+        )
         return
     if item_type == "stargate":
         planet.has_stargate = True

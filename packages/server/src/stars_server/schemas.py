@@ -15,7 +15,17 @@ from pydantic import BaseModel, Field
 
 
 class ProductionItemModel(BaseModel):
-    item_type: Literal["mine", "factory", "defense", "ship", "stargate", "starbase"]
+    item_type: Literal[
+        "mine",
+        "factory",
+        "defense",
+        "ship",
+        "stargate",
+        "starbase",
+        "terraform_gravity",
+        "terraform_temperature",
+        "terraform_radiation",
+    ]
     quantity: int = 1
     design_id: Optional[int] = None
     progress: int = 0
@@ -58,13 +68,18 @@ class PlanetView(BaseModel):
     mined_germanium_total: int = 0
     starbase: Optional[ShipView] = None
     production_queue: List[ProductionItemModel] = []
+    original_gravity: Optional[int] = None
+    original_temperature: Optional[int] = None
+    original_radiation: Optional[int] = None
     hab: int = 0
     resources_per_turn: int = 0
     mining_per_turn: Dict[str, int] = {}
+    # Fraction of incoming bombs/troops the defenses stop (own planets only)
+    defense_coverage: float = 0.0
 
 
 class WaypointTask(BaseModel):
-    kind: Literal["colonize", "transfer"]
+    kind: Literal["colonize", "transfer", "invade"]
     planet_id: int = 0
     ironium: int = 0
     boranium: int = 0
@@ -170,6 +185,10 @@ class DesignStats(BaseModel):
     jammer_penalty: float = 0.0
     initiative: int = 0
     weapons: List[WeaponBatteryView] = []
+    bomb_kill_pct: float = 0.0
+    bomb_smart_pct: float = 0.0
+    bomb_min_kill: int = 0
+    bomb_installations: int = 0
     armor: int = 0
     shields: int = 0
     cargo_capacity: int
@@ -187,7 +206,7 @@ class DesignView(DesignStats):
 
 
 SlotType = Literal[
-    "engine", "weapon", "defense", "electronics", "mechanical", "general"
+    "engine", "weapon", "defense", "electronics", "mechanical", "bomb", "general"
 ]
 
 
@@ -237,6 +256,10 @@ class ComponentView(BaseModel):
     cargo: int = 0
     is_colonizer: bool = False
     mine_laying: int = 0
+    bomb_kill_pct: float = 0.0
+    bomb_min_kill: int = 0
+    bomb_installations: int = 0
+    bomb_smart: bool = False
     available: bool
 
 
@@ -382,6 +405,15 @@ class GateJumpOrderIn(BaseModel):
     target_planet_id: int
 
 
+class InvadeOrderIn(BaseModel):
+    """Drop colonists from a co-located fleet onto an enemy planet."""
+
+    type: Literal["invade"]
+    fleet_id: int
+    planet_id: int
+    colonists: int
+
+
 class BattlePlanOrderIn(BaseModel):
     """Set a fleet's battle plan (persists on the fleet until changed)."""
 
@@ -440,6 +472,7 @@ OrderIn = Annotated[
         FleetTransferOrderIn,
         LayMinesOrderIn,
         GateJumpOrderIn,
+        InvadeOrderIn,
         BattlePlanOrderIn,
         RelationOrderIn,
         ProductionOrderIn,

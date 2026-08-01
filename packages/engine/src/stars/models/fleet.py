@@ -60,6 +60,12 @@ class ShipDesign:
     cargo_capacity: int = 0
     is_colonizer: bool = False
     mine_laying: int = 0  # mines deposited per turn while laying
+    # Bombing aggregates (M6): population kill fraction per run (normal /
+    # smart channels), minimum colonists killed, installations destroyed.
+    bomb_kill_pct: float = 0.0
+    bomb_smart_pct: float = 0.0
+    bomb_min_kill: int = 0
+    bomb_installations: int = 0
     # Build cost
     cost_resources: int = 20
     cost_ironium: int = 0
@@ -95,6 +101,16 @@ class ShipDesign:
     def hit_points(self) -> int:
         """Total damage capacity at the start of a battle."""
         return self.armor + self.shields
+
+    @property
+    def is_bomber(self) -> bool:
+        """Whether this design can bomb planets."""
+        return (
+            self.bomb_kill_pct > 0
+            or self.bomb_smart_pct > 0
+            or self.bomb_min_kill > 0
+            or self.bomb_installations > 0
+        )
 
 
 @dataclass

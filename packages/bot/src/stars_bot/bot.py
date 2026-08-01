@@ -16,10 +16,16 @@ Strategy outline:
   once an enemy has been seen)
 - colony ships load colonists at home, fly to the best habitable planet,
   and colonize on arrival
-- research construction until a colony design can exist, then weapons
+- research construction until a colony design can exist, then walks
+  RESEARCH_LADDER (weapons -> construction -> biotech -> electronics ->
+  propulsion -> open-ended weapons) so later-milestone tech is reachable
 - enemy fleet near an owned planet -> nearest armed fleet responds
 - battle plans: warships attack (armed first); unarmed fleets are hopeless
   in any fight, so they carry the disengage tactic and flee battles
+- once bombs unlock, designs a bomber, builds one wing, and sends it at
+  the nearest scanned enemy planet (bombing is automatic in orbit)
+- terraforms owned planets toward the race ideal once the paired tech
+  (or the TT trait) unlocks an axis
 - once an enemy is seen, builds a minelayer that sits at a planet laying a
   defensive field; routes slow to a safe warp through known enemy fields
 - with propulsion tech, builds stargates and gate-jumps defenders home to
@@ -172,6 +178,12 @@ STARGATE_RANGE = 150.0  # mirrors rules.STARGATE_RANGE — keep in sync
 STARGATE_PROPULSION_TECH = 4  # mirrors rules.STARGATE_TECH["propulsion"]
 FUEL_COST_DIVISOR = 25000  # mirrors rules.FUEL_COST_DIVISOR — keep in sync
 IFE_FUEL_FACTOR = 0.85  # mirrors rules.IFE_FUEL_FACTOR — keep in sync
+# mirrors rules.TERRAFORM_PAIRED_FIELD — keep in sync
+TERRAFORM_PAIRED = {
+    "gravity": "propulsion",
+    "temperature": "energy",
+    "radiation": "weapons",
+}
 
 # A move-order waypoint may carry an on-arrival task (contract shape):
 #   {"x", "y", "warp_speed", "task": {"kind": "colonize"|"transfer",
@@ -343,6 +355,52 @@ def _colonizer_recipe(
     return hull, fills, cargo
 
 
+def _design_bomb_power(design: Dict[str, Any]) -> float:
+    return design.get("bomb_kill_pct", 0.0) + design.get("bomb_smart_pct", 0.0)
+
+
+def _fleet_has_bombs(fleet: Dict[str, Any], designs: Dict[int, Dict[str, Any]]) -> bool:
+    return any(
+        _design_bomb_power(designs.get(s["design_id"], {})) > 0
+        or designs.get(s["design_id"], {}).get("bomb_min_kill", 0) > 0
+        for s in fleet["ships"]
+    )
+
+
+def _bomber_recipe(
+    view: Dict[str, Any]
+) -> Optional[Tuple[Dict[str, Any], List[Optional[int]], float]]:
+    """Greedy bomber: a bomb-bay hull with the best bomb in every bay,
+    armor in defense slots. Returns (hull, slot_fills, kill fraction)."""
+    hulls = [h for h in _available_hulls(view) if "bomb" in h["slots"]]
+    comps = _available_components(view)
+    engine = _best_engine(comps)
+    bombs = [c for c in comps if c["slot"] == "bomb"]
+    if not hulls or engine is None or not bombs:
+        return None
+    hull = max(hulls, key=lambda h: (h["slots"].count("bomb"), h["id"]))
+    bomb = max(
+        bombs,
+        key=lambda c: (c.get("bomb_kill_pct", 0.0), c.get("bomb_min_kill", 0), -c["id"]),
+    )
+    armors = [c for c in comps if c["slot"] == "defense" and c.get("armor", 0) > 0]
+    armor = max(armors, key=lambda c: (c["armor"], -c["id"]), default=None)
+
+    fills: List[Optional[int]] = []
+    kill = 0.0
+    for slot in hull["slots"]:
+        if slot == "engine":
+            fills.append(engine["id"])
+        elif slot == "bomb":
+            fills.append(bomb["id"])
+            kill += bomb.get("bomb_kill_pct", 0.0)
+        elif slot == "defense":
+            fills.append(armor["id"] if armor else None)
+        else:
+            fills.append(None)
+    return hull, fills, kill
+
+
 def _minelayer_recipe(
     view: Dict[str, Any]
 ) -> Optional[Tuple[Dict[str, Any], List[Optional[int]], int]]:
@@ -448,6 +506,23 @@ def _plan_design_orders(view: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "slot_fills": fills,
                 }
             )
+            capacity -= 1
+
+    bomber = _bomber_recipe(view)
+    if bomber is not None and capacity > 0:
+        hull, fills, kill = bomber
+        best_existing = max(
+            (_design_bomb_power(d) for d in usable), default=0.0
+        )
+        if kill > best_existing:
+            orders.append(
+                {
+                    "type": "create_design",
+                    "name": f"Bomber B{round(kill * 1000)}",
+                    "hull_id": hull["id"],
+                    "slot_fills": fills,
+                }
+            )
     return orders
 
 
@@ -505,6 +580,15 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         key=lambda d: (d.get("mine_laying", 0), d["id"]),
         default=None,
     )
+    bomber_design = max(
+        (
+            d
+            for d in usable_designs
+            if _design_bomb_power(d) > 0 or d.get("bomb_min_kill", 0) > 0
+        ),
+        key=lambda d: (_design_bomb_power(d), d["id"]),
+        default=None,
+    )
     scout_design = next(
         (
             d
@@ -512,6 +596,8 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             if _design_attack(d) == 0
             and not d.get("is_colonizer")
             and d.get("mine_laying", 0) == 0
+            and _design_bomb_power(d) == 0
+            and d.get("bomb_min_kill", 0) == 0
         ),
         None,
     )
@@ -519,6 +605,7 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
     # --- classify fleets ---
     colony_fleets = [f for f in my_fleets if _fleet_has_colonizer(f, designs)]
     minelayer_fleets = [f for f in my_fleets if _fleet_has_minelayer(f, designs)]
+    bomber_fleets = [f for f in my_fleets if _fleet_has_bombs(f, designs)]
     armed_fleets = [f for f in my_fleets if _fleet_is_armed(f, designs)]
 
     # --- battle plans: warships stand and fight, everything else flees ---
@@ -541,6 +628,7 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         for f in my_fleets
         if f not in colony_fleets
         and f not in minelayer_fleets
+        and f not in bomber_fleets
         and not _fleet_is_armed(f, designs)
     ]
 
@@ -707,6 +795,34 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                 }
             )
 
+    # --- bombers: fly to the nearest scanned enemy planet and pound it ---
+    # (bombing itself is automatic each turn the bomber orbits an
+    # undefended enemy planet; a starbase or armed garrison blocks it)
+    enemy_planets = [
+        p
+        for p in scanned_planets
+        if p.get("owner_id") not in (None, view["player_id"])
+    ]
+    for fleet in bomber_fleets:
+        if _is_moving(fleet) or not enemy_planets:
+            continue
+        target = min(
+            enemy_planets,
+            key=lambda p: (_dist(fleet["x"], fleet["y"], p["x"], p["y"]), p["id"]),
+        )
+        if not _at(fleet, target):
+            orders.append(
+                {
+                    "type": "move",
+                    "fleet_id": fleet["id"],
+                    "destination_x": target["x"],
+                    "destination_y": target["y"],
+                    "warp_speed": _travel_warp(
+                        view, fleet, target["x"], target["y"], CRUISE_WARP
+                    ),
+                }
+            )
+
     # --- scouts: explore uncovered grid points ---
     galaxy = view.get("galaxy", {"width": 200, "height": 200})
     grid = _exploration_grid(galaxy["width"], galaxy["height"])
@@ -761,6 +877,33 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         for item in p.get("production_queue", [])
     )
     want_minelayer = enemy_seen and minelayer_design is not None and not have_minelayer
+    have_bomber = bool(bomber_fleets) or any(
+        item["item_type"] == "ship"
+        and bomber_design
+        and item.get("design_id") == bomber_design["id"]
+        for p in my_planets
+        for item in p.get("production_queue", [])
+    )
+    want_bomber = enemy_seen and bomber_design is not None and not have_bomber
+
+    # Terraform axes worth a click on a planet: tech (or TT) unlocks the
+    # axis and the planet is off this race's ideal there.
+    race = view.get("race") or {}
+    tech = view.get("tech_levels", {})
+    tt = "TT" in (race.get("lrts") or [])
+    immunities = set(race.get("immunities") or [])
+
+    def terraform_axes(planet: Dict[str, Any]) -> List[str]:
+        axes = []
+        for axis, paired in TERRAFORM_PAIRED.items():
+            if axis in immunities:
+                continue
+            unlocked = tt or (
+                tech.get("biotechnology", 0) > 0 and tech.get(paired, 0) > 0
+            )
+            if unlocked and planet.get(axis) != race.get(f"ideal_{axis}", 50):
+                axes.append(axis)
+        return axes
     gate_tech_met = (
         view.get("tech_levels", {}).get("propulsion", 0) >= STARGATE_PROPULSION_TECH
     )
@@ -779,11 +922,14 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             warship_design=warship_design,
             scout_design=scout_design,
             minelayer_design=minelayer_design,
+            bomber_design=bomber_design,
             starbase_design=starbase_design,
             want_colony_ship=bool(colony_targets) and loaded_or_building_colony < 2,
             want_minelayer=want_minelayer,
+            want_bomber=want_bomber,
             want_stargate=want_stargate and not planet.get("has_stargate"),
             enemy_seen=enemy_seen,
+            terraform_axes=terraform_axes(planet),
         )
         if items:
             if any(i["item_type"] == "ship" and colony_design and i.get("design_id") == colony_design["id"] for i in items):
@@ -795,6 +941,13 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
                 for i in items
             ):
                 want_minelayer = False  # one minelayer is enough
+            if any(
+                i["item_type"] == "ship"
+                and bomber_design
+                and i.get("design_id") == bomber_design["id"]
+                for i in items
+            ):
+                want_bomber = False  # one bomber wing at a time
             if any(i["item_type"] == "stargate" for i in items):
                 want_stargate = False  # build one gate at a time
             orders.append(
@@ -802,7 +955,7 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             )
 
     # --- research ---
-    desired_field = "construction" if colony_design is None else "weapons"
+    desired_field = _research_field(view, colony_design)
     if (
         view.get("research_field") != desired_field
         or view.get("research_budget_pct") != RESEARCH_BUDGET
@@ -812,6 +965,39 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
         )
 
     return {"turn": view["turn"], "orders": orders}
+
+
+# Research ladder: (field, level to reach) tried in order, first unmet wins.
+# Colonization comes first (construction 1), then enough weapons to arm and
+# to unlock bombs, the Bomber hull (construction 4), biotechnology for
+# terraforming and smart bombs, electronics for shields/computers, and
+# finally open-ended weapons escalation.
+RESEARCH_LADDER = (
+    ("weapons", 4),
+    ("construction", 4),
+    ("biotechnology", 3),
+    ("electronics", 4),
+    ("propulsion", 4),
+    ("weapons", 99),
+)
+
+
+def _research_field(
+    view: Dict[str, Any], colony_design: Optional[Dict[str, Any]]
+) -> str:
+    """The field to fund this turn.
+
+    Colonization is the opening priority; after that the bot walks a fixed
+    ladder so the later milestones' tech (bombs, bomber hulls, terraforming)
+    actually comes within reach instead of pouring everything into weapons.
+    """
+    if colony_design is None:
+        return "construction"
+    tech = view.get("tech_levels", {})
+    for field, level in RESEARCH_LADDER:
+        if tech.get(field, 0) < level:
+            return field
+    return "weapons"
 
 
 def _exploration_grid(width: float, height: float) -> List[tuple]:
@@ -838,6 +1024,9 @@ def _plan_production(
     want_stargate: bool,
     enemy_seen: bool,
     starbase_design: Optional[Dict[str, Any]] = None,
+    bomber_design: Optional[Dict[str, Any]] = None,
+    want_bomber: bool = False,
+    terraform_axes: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Build order for one planet with an empty queue."""
     items: List[Dict[str, Any]] = []
@@ -873,6 +1062,11 @@ def _plan_production(
     if enemy_seen and planet["defenses"] < 2:
         items.append({"item_type": "defense", "quantity": 2 - planet["defenses"]})
 
+    # One terraform click per unlocked off-ideal axis (the engine skips
+    # clicks past the tech limit, so overshooting is harmless)
+    for axis in terraform_axes or []:
+        items.append({"item_type": f"terraform_{axis}", "quantity": 1})
+
     if want_stargate and not planet.get("has_stargate"):
         items.append({"item_type": "stargate", "quantity": 1})
 
@@ -886,6 +1080,10 @@ def _plan_production(
     elif want_minelayer and minelayer_design is not None:
         items.append(
             {"item_type": "ship", "design_id": minelayer_design["id"], "quantity": 1}
+        )
+    elif want_bomber and bomber_design is not None:
+        items.append(
+            {"item_type": "ship", "design_id": bomber_design["id"], "quantity": 1}
         )
     elif warship_design is not None and enemy_seen:
         items.append(

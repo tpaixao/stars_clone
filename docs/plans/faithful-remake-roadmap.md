@@ -1,7 +1,8 @@
 # Faithful Stars! Remake — Completion Roadmap
 
-Status as of 2026-08-01: **M0–M5 done** (commits `55724bd`, `6dec86a`,
-`8c2572f`, `380517b`, `64b6247`, `41b65a5`). Next: **M6**.
+Status as of 2026-08-01: **M0–M6 done** (commits `55724bd`, `6dec86a`,
+`8c2572f`, `380517b`, `64b6247`, `41b65a5`; M6 hash pinned in a follow-up
+commit). Next: **M7**.
 
 ## Context
 
@@ -85,14 +86,28 @@ warfare after both.
   panel, round-by-round battle viewer. Bot: warships attack, unarmed
   fleets disengage; selfplay seed re-pinned 15 → 22.
 
-### M6 — Planetary warfare: bombs, invasion, defenses, terraforming
-- Bomb component type (kill% / installation / smart) on bomber hulls;
-  coverage-based defense math with tech-gated defense types.
-- Ground invasion: colonist drops → ground-combat ratios, planet capture
-  with partial installation survival.
-- Terraforming production items per env variable (Bio + paired field
-  gated), moving conditions toward the owner's race band; Total
-  Terraforming LRT.
+### ✅ M6 — Planetary warfare: bombs, invasion, defenses, terraforming
+- Bomb components (kill% / min kill / installations / smart) in a new
+  `bomb` slot that only bomber hulls carry; `engine/planetary.py` owns
+  bombing and `combat.process_bombardment` is gone — **guns no longer
+  hurt planets**, only bombs do.
+- Coverage-based defenses: tech-gated `DEFENSE_TYPES` (SDI → Missile
+  Battery → Laser Battery → Planetary Shield on energy), coverage
+  `1 - (1 - unit)^defenses` capped at `MAX_DEFENSES`; smart bombs face
+  halved coverage. The view exposes `defense_coverage` for own planets.
+- Ground invasion via `InvadeOrder` / `invade` waypoint task: defenses
+  thin the drop, survivors trade at `GROUND_DEFENSE_RATIO`, capture keeps
+  half the mines/factories and razes defenses. Starbases block invasion;
+  bombing and invading both require an enemy stance (M5 relations).
+- Terraforming production items per axis, limited to
+  `min(bio, paired field) * 2` clicks from the planet's original value
+  (`Planet.original_*`), paired gravity↔propulsion / temperature↔energy /
+  radiation↔weapons; Total Terraforming LRT adds clicks and cuts cost.
+  Impossible queue items are skipped with an event instead of stalling.
+- Bot: designs/builds bombers and sends them at enemy planets, terraforms
+  toward its ideal, and now follows `RESEARCH_LADDER` instead of pouring
+  everything into weapons (without it, the bot could never reach the
+  Bomber hull or biotechnology). Selfplay seed re-pinned 22 → 8.
 
 ### M7 — Logistics & intel
 - Remote mining (miner hulls + robots + waypoint task on uninhabited

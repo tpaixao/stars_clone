@@ -16,6 +16,7 @@ from ..models.orders import (
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
+    InvadeOrder,
     SetBattlePlanOrder,
     SetRelationOrder,
     SetProductionOrder,
@@ -27,8 +28,8 @@ from ..models.orders import (
 from ..models.battle import BATTLE_TACTICS, TARGET_PRIORITIES
 from ..models.fleet import Fleet, Ship, Waypoint, WaypointTask
 from ..models.player import RESEARCH_FIELDS, RELATION_STANCES
-from ..models.production import ITEM_TYPES
-from . import combat, economy, minefields, research, rules, shipyard
+from ..models.production import ITEM_TYPES, TERRAFORM_ITEM_AXES
+from . import combat, economy, minefields, planetary, research, rules, shipyard
 from .game import GameState
 from .habitability import habitability
 from .scanner import Scanner
@@ -75,6 +76,7 @@ class TurnProcessor:
             ),
             LayMinesOrder: (self.validate_lay_mines_order, self._exec_lay_mines),
             GateJumpOrder: (self.validate_gate_jump_order, self._exec_gate_jump),
+            InvadeOrder: (self.validate_invade_order, self._exec_invade),
             SetBattlePlanOrder: (
                 self.validate_battle_plan_order,
                 self._exec_battle_plan,
@@ -288,6 +290,44 @@ class TurnProcessor:
             return f"{target.name} is out of stargate range"
         return None
 
+    def validate_invade_order(
+        self, order: InvadeOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a ground-invasion order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        if planet is None:
+            return f"Planet {order.planet_id} not found"
+        if fleet.distance_to(planet.x, planet.y) > 0.1:
+            return f"Fleet {order.fleet_id} is not at {planet.name}"
+        if planet.owner_id is None or planet.population <= 0:
+            return f"{planet.name} is uninhabited — colonize it instead"
+        if planet.owner_id == player_id:
+            return f"{planet.name} is already yours"
+        player = self.game.get_player(player_id)
+        if player and player.relation_to(planet.owner_id) != "enemy":
+            return f"You are not at war with the owner of {planet.name}"
+        if planet.starbase is not None:
+            return f"{planet.name} is protected by a starbase"
+        if order.colonists <= 0:
+            return "Invasion needs at least one colonist"
+        aboard = fleet.get_total_cargo()["colonists"]
+        if order.colonists > aboard:
+            return "Not enough colonists aboard fleet"
+        return None
+
+    def _exec_invade(self, order: InvadeOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        self._adjust_fleet_cargo(fleet, "cargo_colonists", -order.colonists)
+        return planetary.resolve_invasion(
+            self.game, planet, player_id, order.colonists
+        )
+
     def validate_battle_plan_order(
         self, order: SetBattlePlanOrder, player_id: int
     ) -> Optional[str]:
@@ -382,6 +422,14 @@ class TurnProcessor:
                     return "Tech requirements not met for stargate"
                 if planet.has_stargate:
                     return f"{planet.name} already has a stargate"
+            if item.item_type in TERRAFORM_ITEM_AXES:
+                axis = TERRAFORM_ITEM_AXES[item.item_type]
+                if economy.terraform_limit(player, axis) <= 0:
+                    paired = rules.TERRAFORM_PAIRED_FIELD[axis]
+                    return (
+                        f"Terraforming {axis} requires biotechnology and "
+                        f"{paired} research"
+                    )
         return None
 
     def validate_research_order(
@@ -891,6 +939,13 @@ class TurnProcessor:
                     colonists=task.colonists,
                 )
                 validate, execute = self.validate_transfer_order, self._exec_transfer
+            elif task.kind == "invade":
+                order = InvadeOrder(
+                    fleet_id=fleet.id,
+                    planet_id=task.planet_id,
+                    colonists=task.colonists,
+                )
+                validate, execute = self.validate_invade_order, self._exec_invade
             else:
                 continue
 
@@ -1087,8 +1142,8 @@ class TurnProcessor:
         # 3. Combat
         combat.process_combat(self.game)
 
-        # 4. Bombardment
-        combat.process_bombardment(self.game)
+        # 4. Bombing (bomb-carrying fleets over undefended enemy planets)
+        planetary.process_bombing(self.game)
 
         # 5. Economy (mining -> research -> production)
         self.process_economy()

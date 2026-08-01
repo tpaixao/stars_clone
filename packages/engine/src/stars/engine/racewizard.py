@@ -20,11 +20,13 @@ POINT_BUDGET = 100
 
 # Implemented traits only: a trait becomes selectable when its behavior
 # ships with its host feature (see CLAUDE.md roadmap). JOAT is the neutral
-# default; IFE = Improved Fuel Efficiency (15% less fuel, +1 propulsion).
+# default; IFE = Improved Fuel Efficiency (15% less fuel, +1 propulsion);
+# TT = Total Terraforming (extra terraform clicks per axis + 30% cheaper
+# terraforming — see engine/economy.py).
 PRTS = ("JOAT",)
-LRTS = ("IFE",)
+LRTS = ("IFE", "TT")
 
-LRT_COSTS = {"IFE": 15}
+LRT_COSTS = {"IFE": 15, "TT": 20}
 LRT_STARTING_TECH = {"IFE": {"propulsion": 1}}
 
 IMMUNITY_COST = 45

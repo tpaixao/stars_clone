@@ -30,9 +30,10 @@ class TestSelfPlay:
     def test_finishes_a_game(self):
         # Seed-pinned gate: bot games must be able to actually end.
         # (Not every seed finishes inside 150 turns; this one does — a 60%
-        # planet-threshold win around turn 40. Re-pin after engine changes
-        # that alter game trajectories; M5 combat re-pinned 15 -> 22.)
-        game = play(num_players=2, seed=22, max_turns=150, verbose=False)
+        # planet-threshold win around turn 35. Re-pin after engine changes
+        # that alter game trajectories; M5 combat re-pinned 15 -> 22 and
+        # M6's research ladder re-pinned 22 -> 8.)
+        game = play(num_players=2, seed=8, max_turns=150, verbose=False)
         assert game.status == "finished"
 
     def test_selfplay_is_deterministic(self):

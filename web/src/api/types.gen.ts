@@ -350,7 +350,7 @@ export interface components {
              * Slot
              * @enum {string}
              */
-            slot: "engine" | "weapon" | "defense" | "electronics" | "mechanical" | "general";
+            slot: "engine" | "weapon" | "defense" | "electronics" | "mechanical" | "bomb" | "general";
             /** Cost Resources */
             cost_resources: number;
             /** Cost Ironium */
@@ -449,6 +449,26 @@ export interface components {
              * @default 0
              */
             mine_laying: number;
+            /**
+             * Bomb Kill Pct
+             * @default 0
+             */
+            bomb_kill_pct: number;
+            /**
+             * Bomb Min Kill
+             * @default 0
+             */
+            bomb_min_kill: number;
+            /**
+             * Bomb Installations
+             * @default 0
+             */
+            bomb_installations: number;
+            /**
+             * Bomb Smart
+             * @default false
+             */
+            bomb_smart: boolean;
             /** Available */
             available: boolean;
         };
@@ -582,6 +602,26 @@ export interface components {
              */
             weapons: components["schemas"]["WeaponBatteryView"][];
             /**
+             * Bomb Kill Pct
+             * @default 0
+             */
+            bomb_kill_pct: number;
+            /**
+             * Bomb Smart Pct
+             * @default 0
+             */
+            bomb_smart_pct: number;
+            /**
+             * Bomb Min Kill
+             * @default 0
+             */
+            bomb_min_kill: number;
+            /**
+             * Bomb Installations
+             * @default 0
+             */
+            bomb_installations: number;
+            /**
              * Armor
              * @default 0
              */
@@ -679,6 +719,26 @@ export interface components {
              * @default []
              */
             weapons: components["schemas"]["WeaponBatteryView"][];
+            /**
+             * Bomb Kill Pct
+             * @default 0
+             */
+            bomb_kill_pct: number;
+            /**
+             * Bomb Smart Pct
+             * @default 0
+             */
+            bomb_smart_pct: number;
+            /**
+             * Bomb Min Kill
+             * @default 0
+             */
+            bomb_min_kill: number;
+            /**
+             * Bomb Installations
+             * @default 0
+             */
+            bomb_installations: number;
             /**
              * Armor
              * @default 0
@@ -873,7 +933,7 @@ export interface components {
              */
             mass: number;
             /** Slots */
-            slots: ("engine" | "weapon" | "defense" | "electronics" | "mechanical" | "general")[];
+            slots: ("engine" | "weapon" | "defense" | "electronics" | "mechanical" | "bomb" | "general")[];
             /** Cost Resources */
             cost_resources: number;
             /** Cost Ironium */
@@ -905,6 +965,23 @@ export interface components {
             initiative: number;
             /** Available */
             available: boolean;
+        };
+        /**
+         * InvadeOrderIn
+         * @description Drop colonists from a co-located fleet onto an enemy planet.
+         */
+        InvadeOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "invade";
+            /** Fleet Id */
+            fleet_id: number;
+            /** Planet Id */
+            planet_id: number;
+            /** Colonists */
+            colonists: number;
         };
         /** JoinGameRequest */
         JoinGameRequest: {
@@ -1006,7 +1083,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["InvadeOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {
@@ -1093,6 +1170,12 @@ export interface components {
              * @default []
              */
             production_queue: components["schemas"]["ProductionItemModel"][];
+            /** Original Gravity */
+            original_gravity?: number | null;
+            /** Original Temperature */
+            original_temperature?: number | null;
+            /** Original Radiation */
+            original_radiation?: number | null;
             /**
              * Hab
              * @default 0
@@ -1110,6 +1193,11 @@ export interface components {
             mining_per_turn: {
                 [key: string]: number;
             };
+            /**
+             * Defense Coverage
+             * @default 0
+             */
+            defense_coverage: number;
         };
         /** PlayerMeta */
         PlayerMeta: {
@@ -1295,7 +1383,7 @@ export interface components {
              * Item Type
              * @enum {string}
              */
-            item_type: "mine" | "factory" | "defense" | "ship" | "stargate" | "starbase";
+            item_type: "mine" | "factory" | "defense" | "ship" | "stargate" | "starbase" | "terraform_gravity" | "terraform_temperature" | "terraform_radiation";
             /**
              * Quantity
              * @default 1
@@ -1595,7 +1683,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "colonize" | "transfer";
+            kind: "colonize" | "transfer" | "invade";
             /**
              * Planet Id
              * @default 0

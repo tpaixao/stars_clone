@@ -48,6 +48,17 @@ class Planet:
     starbase: Optional[Ship] = None
     # Production
     production_queue: List[ProductionItem] = field(default_factory=list)
+    # Pre-terraforming environment (M6). None = never terraformed (the
+    # current value IS the original); snapshotted on the first terraform
+    # click of an axis so the tech-based terraform limit has an anchor.
+    original_gravity: Optional[int] = None
+    original_temperature: Optional[int] = None
+    original_radiation: Optional[int] = None
+
+    def original_env(self, axis: str) -> int:
+        """The pre-terraforming value of an environment axis."""
+        original = getattr(self, f"original_{axis}")
+        return original if original is not None else getattr(self, axis)
 
     def distance_to(self, x: float, y: float) -> float:
         """Calculate distance to a point in light-years."""

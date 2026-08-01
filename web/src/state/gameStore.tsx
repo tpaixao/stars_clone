@@ -72,6 +72,7 @@ export type Action =
     }
   | { type: "stage_merge"; fleetIds: number[]; targetFleetId: number }
   | { type: "stage_colonize"; fleetId: number; planetId: number }
+  | { type: "stage_invade"; fleetId: number; planetId: number; colonists: number }
   | { type: "stage_lay_mines"; fleetId: number; active: boolean }
   | { type: "stage_gate_jump"; fleetId: number; targetPlanetId: number }
   | {
@@ -263,6 +264,20 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           state.stagedOrders,
           (o) => o.type === "colonize" && o.fleet_id === action.fleetId,
           { type: "colonize", fleet_id: action.fleetId, planet_id: action.planetId },
+        ),
+      };
+    case "stage_invade":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "invade" && o.fleet_id === action.fleetId,
+          {
+            type: "invade",
+            fleet_id: action.fleetId,
+            planet_id: action.planetId,
+            colonists: action.colonists,
+          },
         ),
       };
     case "stage_lay_mines":

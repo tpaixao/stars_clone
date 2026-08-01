@@ -888,6 +888,7 @@
        "defense",
        "electronics",
        "mechanical",
+       "bomb",
        "general"
       ],
       "title": "Slot"
@@ -1007,6 +1008,26 @@
       "type": "integer",
       "title": "Mine Laying",
       "default": 0
+     },
+     "bomb_kill_pct": {
+      "type": "number",
+      "title": "Bomb Kill Pct",
+      "default": 0.0
+     },
+     "bomb_min_kill": {
+      "type": "integer",
+      "title": "Bomb Min Kill",
+      "default": 0
+     },
+     "bomb_installations": {
+      "type": "integer",
+      "title": "Bomb Installations",
+      "default": 0
+     },
+     "bomb_smart": {
+      "type": "boolean",
+      "title": "Bomb Smart",
+      "default": false
      },
      "available": {
       "type": "boolean",
@@ -1283,6 +1304,26 @@
       "title": "Weapons",
       "default": []
      },
+     "bomb_kill_pct": {
+      "type": "number",
+      "title": "Bomb Kill Pct",
+      "default": 0.0
+     },
+     "bomb_smart_pct": {
+      "type": "number",
+      "title": "Bomb Smart Pct",
+      "default": 0.0
+     },
+     "bomb_min_kill": {
+      "type": "integer",
+      "title": "Bomb Min Kill",
+      "default": 0
+     },
+     "bomb_installations": {
+      "type": "integer",
+      "title": "Bomb Installations",
+      "default": 0
+     },
      "armor": {
       "type": "integer",
       "title": "Armor",
@@ -1457,6 +1498,26 @@
       "type": "array",
       "title": "Weapons",
       "default": []
+     },
+     "bomb_kill_pct": {
+      "type": "number",
+      "title": "Bomb Kill Pct",
+      "default": 0.0
+     },
+     "bomb_smart_pct": {
+      "type": "number",
+      "title": "Bomb Smart Pct",
+      "default": 0.0
+     },
+     "bomb_min_kill": {
+      "type": "integer",
+      "title": "Bomb Min Kill",
+      "default": 0
+     },
+     "bomb_installations": {
+      "type": "integer",
+      "title": "Bomb Installations",
+      "default": 0
      },
      "armor": {
       "type": "integer",
@@ -1889,6 +1950,7 @@
         "defense",
         "electronics",
         "mechanical",
+        "bomb",
         "general"
        ]
       },
@@ -1959,6 +2021,36 @@
      "available"
     ],
     "title": "HullView"
+   },
+   "InvadeOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "invade",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "planet_id": {
+      "type": "integer",
+      "title": "Planet Id"
+     },
+     "colonists": {
+      "type": "integer",
+      "title": "Colonists"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id",
+     "planet_id",
+     "colonists"
+    ],
+    "title": "InvadeOrderIn",
+    "description": "Drop colonists from a co-located fleet onto an enemy planet."
    },
    "JoinGameRequest": {
     "properties": {
@@ -2217,6 +2309,9 @@
          "$ref": "#/components/schemas/GateJumpOrderIn"
         },
         {
+         "$ref": "#/components/schemas/InvadeOrderIn"
+        },
+        {
          "$ref": "#/components/schemas/BattlePlanOrderIn"
         },
         {
@@ -2244,6 +2339,7 @@
          "delete_design": "#/components/schemas/DeleteDesignOrderIn",
          "fleet_transfer": "#/components/schemas/FleetTransferOrderIn",
          "gate_jump": "#/components/schemas/GateJumpOrderIn",
+         "invade": "#/components/schemas/InvadeOrderIn",
          "lay_mines": "#/components/schemas/LayMinesOrderIn",
          "merge": "#/components/schemas/MergeOrderIn",
          "move": "#/components/schemas/MoveOrderIn",
@@ -2393,6 +2489,39 @@
       "title": "Production Queue",
       "default": []
      },
+     "original_gravity": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Gravity"
+     },
+     "original_temperature": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Temperature"
+     },
+     "original_radiation": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Radiation"
+     },
      "hab": {
       "type": "integer",
       "title": "Hab",
@@ -2410,6 +2539,11 @@
       "type": "object",
       "title": "Mining Per Turn",
       "default": {}
+     },
+     "defense_coverage": {
+      "type": "number",
+      "title": "Defense Coverage",
+      "default": 0.0
      }
     },
     "type": "object",
@@ -2859,7 +2993,10 @@
        "defense",
        "ship",
        "stargate",
-       "starbase"
+       "starbase",
+       "terraform_gravity",
+       "terraform_temperature",
+       "terraform_radiation"
       ],
       "title": "Item Type"
      },
@@ -3331,7 +3468,8 @@
       "type": "string",
       "enum": [
        "colonize",
-       "transfer"
+       "transfer",
+       "invade"
       ],
       "title": "Kind"
      },

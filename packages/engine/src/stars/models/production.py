@@ -5,7 +5,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-ITEM_TYPES = ("mine", "factory", "defense", "ship", "stargate", "starbase")
+ITEM_TYPES = (
+    "mine",
+    "factory",
+    "defense",
+    "ship",
+    "stargate",
+    "starbase",
+    "terraform_gravity",
+    "terraform_temperature",
+    "terraform_radiation",
+)
+
+# Terraform item -> the environment axis it moves (toward the owner's ideal)
+TERRAFORM_ITEM_AXES = {
+    "terraform_gravity": "gravity",
+    "terraform_temperature": "temperature",
+    "terraform_radiation": "radiation",
+}
 
 
 @dataclass

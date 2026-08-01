@@ -6,9 +6,9 @@ from stars.engine import rules, shipyard
 from stars.engine.combat import (
     _torpedo_accuracy,
     check_victory,
-    process_bombardment,
     process_combat,
 )
+from stars.engine.planetary import defense_coverage, process_bombing
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
 from stars.models.fleet import Fleet, Ship
@@ -234,74 +234,110 @@ class TestBeamsVsTorpedoes:
         assert alice_design.id in bob.known_enemy_designs
 
 
-class TestBombardment:
-    def test_bombardment_kills_colonists(self):
+def bomber(game):
+    # Bomber hull, M-70 x2: kill 2.4%, min kill 1200, 12 installations
+    return register(game, "Bomber", 10, [1, 29, 29, None, None])
+
+
+class TestBombing:
+    def test_bombing_kills_colonists(self):
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
-        bob_home.starbase = None  # test raw bombardment, pre-starbase
-        cruiser = big_cruiser(game)
-        add_fleet(game, alice, cruiser, bob_home.x, bob_home.y)
+        bob_home.starbase = None  # test raw bombing, post-starbase fall
+        design = bomber(game)
+        add_fleet(game, alice, design, bob_home.x, bob_home.y)
         pop_before = bob_home.population
 
-        process_bombardment(game)
+        process_bombing(game)
 
-        expected = cruiser.attack * rules.BOMBARDMENT_KILL_FACTOR
+        # No defenses: the full kill fraction lands
+        expected = int(pop_before * design.bomb_kill_pct)
         assert bob_home.population == pop_before - expected
 
-    def test_bombardment_counts_torpedoes(self):
+    def test_armed_non_bombers_cannot_bomb(self):
+        """Fidelity change (M6): guns don't hurt planets, only bombs do."""
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
-        bob_home.starbase = None  # test raw bombardment, pre-starbase
-        torp = register(game, "Torp Destroyer", 5, [1, 8, 8, 8, None, None, None])
-        add_fleet(game, alice, torp, bob_home.x, bob_home.y)
-        pop_before = bob_home.population
-
-        process_bombardment(game)
-
-        # Planet-side there is no accuracy/shield logic: full 90 attack
-        expected = torp.attack * rules.BOMBARDMENT_KILL_FACTOR
-        assert bob_home.population == pop_before - expected
-
-    def test_defenses_mitigate(self):
-        game, alice, bob = make_game()
-        bob_home = game.galaxy.get_planet(bob.home_world_id)
-        bob_home.starbase = None  # test raw bombardment, pre-starbase
-        bob_home.defenses = 20  # divisor 1 + 0.05*20 = 2
-        cruiser = big_cruiser(game)
-        add_fleet(game, alice, cruiser, bob_home.x, bob_home.y)
-        pop_before = bob_home.population
-
-        process_bombardment(game)
-
-        expected = cruiser.attack * rules.BOMBARDMENT_KILL_FACTOR // 2
-        assert bob_home.population == pop_before - expected
-
-    def test_armed_defender_blocks_bombardment(self):
-        game, alice, bob = make_game()
-        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None
         add_fleet(game, alice, big_cruiser(game), bob_home.x, bob_home.y)
+        pop_before = bob_home.population
+
+        process_bombing(game)
+
+        assert bob_home.population == pop_before
+
+    def test_defense_coverage_mitigates(self):
+        game, alice, bob = make_game()
+        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None
+        bob_home.defenses = 50
+        design = bomber(game)
+        add_fleet(game, alice, design, bob_home.x, bob_home.y)
+        pop_before = bob_home.population
+
+        process_bombing(game)
+
+        coverage = defense_coverage(bob, 50)
+        assert 0.3 < coverage < 0.5  # 50 SDI units ≈ 39%
+        expected = int(pop_before * design.bomb_kill_pct * (1 - coverage))
+        assert bob_home.population == pop_before - expected
+
+    def test_minimum_kill_floor(self):
+        game, alice, bob = make_game()
+        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None
+        bob_home.population = 10_000  # 2.4% would be only 240
+        design = bomber(game)
+        add_fleet(game, alice, design, bob_home.x, bob_home.y)
+
+        process_bombing(game)
+
+        assert bob_home.population == 10_000 - design.bomb_min_kill
+
+    def test_bombs_destroy_installations(self):
+        game, alice, bob = make_game()
+        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None
+        bob_home.mines = 10
+        bob_home.factories = 10
+        bob_home.defenses = 0
+        design = bomber(game)
+        add_fleet(game, alice, design, bob_home.x, bob_home.y)
+
+        process_bombing(game)
+
+        destroyed = (10 + 10 + 0) - (
+            bob_home.mines + bob_home.factories + bob_home.defenses
+        )
+        assert destroyed == design.bomb_installations
+
+    def test_armed_defender_blocks_bombing(self):
+        game, alice, bob = make_game()
+        bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None
+        add_fleet(game, alice, bomber(game), bob_home.x, bob_home.y)
         add_fleet(game, bob, beam_frigate(game), bob_home.x, bob_home.y)
         pop_before = bob_home.population
 
-        process_bombardment(game)
+        process_bombing(game)
 
         assert bob_home.population == pop_before
 
     def test_extinction_reverts_planet_and_halves_infrastructure(self):
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
-        bob_home.starbase = None  # test raw bombardment, pre-starbase
-        bob_home.population = 1000
-        bob_home.mines = 10
-        bob_home.factories = 8
-        add_fleet(game, alice, big_cruiser(game), bob_home.x, bob_home.y)
+        bob_home.starbase = None
+        bob_home.population = 1000  # under the 1200 minimum kill
+        bob_home.mines = 20
+        bob_home.factories = 20
+        add_fleet(game, alice, bomber(game), bob_home.x, bob_home.y)
 
-        process_bombardment(game)
+        process_bombing(game)
 
         assert bob_home.population == 0
         assert bob_home.owner_id is None
-        assert bob_home.mines == 5
-        assert bob_home.factories == 4
+        # 12 installations bombed away, then the ruins halve
+        assert bob_home.mines + bob_home.factories < 20
 
 
 class TestVictory:
@@ -345,17 +381,19 @@ class TestVictory:
 
 class TestScriptedWar:
     def test_war_to_elimination(self):
-        """Full turn loop: Alice's cruisers wipe out Bob."""
+        """Full turn loop: Alice's cruisers crack the starbase, then her
+        bombers wipe out Bob."""
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
-        bob_home.population = 50_000  # small colony, quick war
+        bob_home.population = 20_000  # small colony, quick war
         add_fleet(game, alice, big_cruiser(game), bob_home.x, bob_home.y, count=3)
+        add_fleet(game, alice, bomber(game), bob_home.x, bob_home.y, count=2)
         # Remove Bob's scout so elimination is clean
         for f in list(game.fleets):
             if f.owner_id == bob.id:
                 game.remove_fleet(f.id)
 
-        for _ in range(20):
+        for _ in range(25):
             TurnProcessor(game).process_full_turn([])
             if game.status == "finished":
                 break

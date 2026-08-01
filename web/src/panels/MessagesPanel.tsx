@@ -9,6 +9,7 @@ import { useGameDispatch } from "../state/gameStore";
 const BATTLE_KINDS = new Set([
   "combat",
   "bombardment",
+  "invasion",
   "mine_strike",
   "elimination",
 ]);
