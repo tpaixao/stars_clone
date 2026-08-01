@@ -1,0 +1,119 @@
+# Faithful Stars! Remake — Completion Roadmap
+
+Status as of 2026-08-01: **M0–M4 done** (commits `55724bd`, `6dec86a`,
+`8c2572f`, `380517b`, and the M4 starbase commit). Next: **M5**.
+
+## Context
+
+The project set out to remake the 1995 4X game *Stars!* with a strict
+engine/client separation. The MVP (engine, FastAPI server, scripted bot,
+React client) plus post-MVP features (ship designer, multi-waypoint
+movement, minefields, stargates) were complete; the user then chose the
+**faithful remake** direction: close the fidelity gaps with the original
+rather than polishing the simplified mechanics as final.
+
+Ordering principle: the six research fields and the race model are the two
+roots of the dependency tree — nearly every fidelity feature gates on a new
+tech field or a race trait. Movement (warp²/fuel) is independent of both.
+Starbases come before combat fidelity (they fight in orbit); planetary
+warfare after both.
+
+## Milestones
+
+### ✅ M0 — Hygiene & contract hardening
+- Fixed `execute_move_order` dropping waypoint tasks (real bug: clients'
+  colonize/transfer-on-arrival never fired); regression tests at engine and
+  server layers.
+- Creator-token auth on `DELETE /api/games/{id}`; `schema_version` in
+  `game_to_dict`; web staged-order rehydration on reload; split/merge fleet
+  UI; battle-report section; lobby session archive (resume/delete after
+  leaving).
+
+### ✅ M1 — Energy & Biotechnology research fields
+- `RESEARCH_FIELDS` grew to the original six; old saves backfill at 0.
+  No catalog regating yet — energy/bio-gated components arrive with their
+  host features.
+
+### ✅ M2 — Race model, habitability bands, race wizard
+- `Race`: per-axis hab bands (low/ideal/high) + immunities, growth, economy
+  settings, per-field research cost multipliers, PRT/LRT storage. Defaults
+  reproduce pre-wizard behavior exactly.
+- Habitability: negative hab (to −45) outside bands; hostile worlds kill
+  faster the worse they are.
+- `engine/racewizard.py`: point budget + pricing (the wizard's own
+  rules.py). Implemented traits: JOAT, IFE (−15% fuel, +1 propulsion).
+- Race docs on game create/join, `POST /api/preview-race`, web
+  `RaceWizard.tsx`, AI preset races in `stars_bot/races.py`.
+
+### ✅ M3 — True movement: warp², fuel model, logistics
+- Warp² LY/turn with continuation through taskless waypoints; task
+  waypoints end the turn; fuel exhaustion drifts and strands with an event.
+- Per-engine fuel-usage curves × ship mass (hull + components + cargo kT)
+  ÷ `FUEL_COST_DIVISOR`; Fuel Mizer ramscoop free ≤ warp 4.
+- Per-LY compounding minefield strikes; `fleet_transfer` order (fuel/cargo
+  between co-located fleets); route ETAs in the web; fuel-aware bot warps.
+
+### ✅ M4 — Starbases, dock-gated production, repair
+- Starbase hulls (Orbital Fort / Space Dock / Space Station) as designer
+  hulls flagged `is_starbase`; `Planet.starbase` is a single `Ship`;
+  homeworlds start with the shared "Stardock".
+- `starbase` production item builds/upgrades (delta pricing); ships require
+  a dock (`Hull.dock_capacity`: 0 / mass cap / unlimited).
+- Starbases fight in orbital battles and block bombardment until they fall.
+- Repair phase before combat: space 2% / planet 5% / dock 20% of armor per
+  turn; starbase self-repair 10%; moving fleets don't heal.
+
+### M5 — Combat fidelity: tokens, initiative, battle plans, relations
+- Middle step, not the 10×10 board: design-token combat, per-design
+  initiative, weapon range classes (generalizing the standoff rounds),
+  per-fleet battle plans (target priority + tactic incl. disengage/flee)
+  via a new `SetBattlePlanOrder`, and player relations
+  (friend/neutral/enemy — also fixes "everyone hostile" for gates and
+  minefields).
+- Structured per-round battle log in the view (rich enough that a later
+  battle-VCR is pure UI work). Web: battle-plan editor + round-by-round
+  viewer. Bot: default plan, flees when hopeless.
+
+### M6 — Planetary warfare: bombs, invasion, defenses, terraforming
+- Bomb component type (kill% / installation / smart) on bomber hulls;
+  coverage-based defense math with tech-gated defense types.
+- Ground invasion: colonist drops → ground-combat ratios, planet capture
+  with partial installation survival.
+- Terraforming production items per env variable (Bio + paired field
+  gated), moving conditions toward the owner's race band; Total
+  Terraforming LRT.
+
+### M7 — Logistics & intel
+- Remote mining (miner hulls + robots + waypoint task on uninhabited
+  planets); cloaking + tachyon detectors; penetrating scanners (touches the
+  `redact_dynamic` fog path); mine sweeping by beam power + minefield types
+  (standard/heavy/speed-trap) + SD detonation; ship scrapping with mineral
+  recovery; bulk catalog expansion toward the full original hull/component
+  list. Bot: `MINE_SAFE_WARP` becomes per-type.
+
+### M8 — Endgame & exotics
+- Configurable victory conditions at game creation; mineral packets + mass
+  drivers (completes PP); wormholes; random events; Mystery Trader (last,
+  optional); public score graph.
+
+### Stretch
+- 10×10 tactical board + battle VCR consuming M5's battle log; LLM-driven
+  opponents (the bot contract was designed for this).
+
+## Cross-cutting gates (every milestone)
+
+Defaults on every new model field so old saves load; serializer both ways +
+roundtrip test; `schemas.py` mirror + `npm run gen:api` regen committed; all
+randomness via `game.rng` (determinism suite green); balance numbers only in
+`rules.py` (hull/component stats in shipyard catalogs, wizard pricing in
+racewizard.py); bot updated in the same change whenever a milestone changes
+what competent play requires, verified by the seed-pinned selfplay finish
+test (re-pin after engine changes alter trajectories) plus a short soak.
+
+## Verification
+
+- `uv run pytest` (all suites) + `uv run ruff check .` after each milestone.
+- `uv run python -m stars_bot.selfplay --turns 150 --seed <pinned>` must
+  still finish (seed 15 as of M4).
+- `cd web && npm run build` as the web gate; regenerate `openapi.json` + TS
+  types after any schema change.
