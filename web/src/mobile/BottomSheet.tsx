@@ -113,13 +113,23 @@ export function BottomSheet({
     onSnapChange(target);
   };
 
+  // --sheet-hidden keeps the body's scroll area matched to the visible part
+  // of the sheet (see mobile.css); during a drag it has to follow the finger.
   const style =
     dragOffset !== null
-      ? { transform: `translateY(${dragOffset}px)`, transition: "none" }
+      ? ({
+          transform: `translateY(${dragOffset}px)`,
+          transition: "none",
+          "--sheet-hidden": `${dragOffset}px`,
+        } as React.CSSProperties)
       : undefined;
 
   return (
-    <div ref={sheetRef} className={`sheet sheet-${snap}`} style={style}>
+    <div
+      ref={sheetRef}
+      className={`sheet sheet-${snap}${dragOffset !== null ? " dragging" : ""}`}
+      style={style}
+    >
       <div
         className="sheet-grip"
         onPointerDown={onPointerDown}

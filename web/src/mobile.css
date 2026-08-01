@@ -155,10 +155,18 @@
     transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
     will-change: transform;
   }
-  /* Snap positions — mirrored by HALF_HIDDEN / PEEK_VISIBLE_PX in BottomSheet.tsx. */
-  .sheet-full { transform: translateY(0); }
-  .sheet-half { transform: translateY(45%); }
-  .sheet-peek { transform: translateY(calc(100% - 64px)); }
+  /* Snap positions — mirrored by HALF_HIDDEN / PEEK_VISIBLE_PX in BottomSheet.tsx.
+     --sheet-hidden is how much of the sheet sits below the fold; the body
+     subtracts it so its scroll area never runs under the tab bar. During a
+     drag BottomSheet sets it inline, in pixels. */
+  .sheet-full { transform: translateY(0); --sheet-hidden: 0px; }
+  .sheet-half { transform: translateY(45%); --sheet-hidden: 45%; }
+  .sheet-peek {
+    transform: translateY(calc(100% - 64px));
+    --sheet-hidden: calc(100% - 64px);
+  }
+  /* Under the finger nothing eases — the inline offset is already live. */
+  .sheet.dragging .sheet-body { transition: none; }
 
   .sheet-grip {
     flex: none;
@@ -189,12 +197,15 @@
     white-space: nowrap;
   }
   .sheet-body {
-    flex: 1;
-    min-height: 0;
+    /* Sized, not flexed: only the part above the fold may scroll. */
+    flex: none;
+    height: calc(100% - 64px - var(--sheet-hidden, 0px));
+    transition: height 220ms cubic-bezier(0.32, 0.72, 0, 1);
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 0 12px calc(16px + env(safe-area-inset-bottom));
+    /* The tab bar below already carries the safe-area inset. */
+    padding: 0 12px 16px;
     display: flex;
     flex-direction: column;
     gap: 10px;
