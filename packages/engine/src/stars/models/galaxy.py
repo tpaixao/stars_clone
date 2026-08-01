@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional, List
 
+from .fleet import Ship
 from .production import ProductionItem
 
 
@@ -41,6 +42,10 @@ class Planet:
     mined_ironium_total: int = 0
     mined_boranium_total: int = 0
     mined_germanium_total: int = 0
+    # Orbital starbase (a single Ship of a starbase-hull design), or None.
+    # Built/upgraded via the "starbase" production item; fights in orbital
+    # battles and must fall before the planet can be bombarded.
+    starbase: Optional[Ship] = None
     # Production
     production_queue: List[ProductionItem] = field(default_factory=list)
 

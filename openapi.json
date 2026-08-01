@@ -1596,6 +1596,16 @@
       "type": "boolean",
       "title": "Requires Colonization Module"
      },
+     "is_starbase": {
+      "type": "boolean",
+      "title": "Is Starbase",
+      "default": false
+     },
+     "dock_capacity": {
+      "type": "integer",
+      "title": "Dock Capacity",
+      "default": 0
+     },
      "available": {
       "type": "boolean",
       "title": "Available"
@@ -2026,6 +2036,16 @@
       "title": "Mined Germanium Total",
       "default": 0
      },
+     "starbase": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ShipView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "production_queue": {
       "items": {
        "$ref": "#/components/schemas/ProductionItemModel"
@@ -2446,7 +2466,8 @@
        "factory",
        "defense",
        "ship",
-       "stargate"
+       "stargate",
+       "starbase"
       ],
       "title": "Item Type"
      },

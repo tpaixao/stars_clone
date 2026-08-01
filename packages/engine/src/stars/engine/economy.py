@@ -108,8 +108,18 @@ def grow_population(planet: Planet, race: Race, turn: int) -> Optional[GameEvent
     return None
 
 
-def item_unit_cost(game: "GameState", item_type: str, design_id: Optional[int]) -> Tuple[int, int, int, int]:
-    """Cost of one unit as (resources, ironium, boranium, germanium)."""
+def item_unit_cost(
+    game: "GameState",
+    item_type: str,
+    design_id: Optional[int],
+    planet: Optional[Planet] = None,
+) -> Tuple[int, int, int, int]:
+    """Cost of one unit as (resources, ironium, boranium, germanium).
+
+    A starbase replacing an existing one is an UPGRADE: each cost component
+    is the delta over the current starbase's design, with resources floored
+    at STARBASE_UPGRADE_MIN_FRACTION of the new design's cost.
+    """
     if item_type == "mine":
         return rules.MINE_COST
     if item_type == "factory":
@@ -126,6 +136,28 @@ def item_unit_cost(game: "GameState", item_type: str, design_id: Optional[int]) 
             design.cost_boranium,
             design.cost_germanium,
         )
+    if item_type == "starbase":
+        design = game.ship_designs[design_id]
+        new = (
+            design.cost_resources,
+            design.cost_ironium,
+            design.cost_boranium,
+            design.cost_germanium,
+        )
+        old_design = None
+        if planet is not None and planet.starbase is not None:
+            old_design = game.ship_designs.get(planet.starbase.design_id)
+        if old_design is None:
+            return new
+        old = (
+            old_design.cost_resources,
+            old_design.cost_ironium,
+            old_design.cost_boranium,
+            old_design.cost_germanium,
+        )
+        delta = tuple(max(n - o, 0) for n, o in zip(new, old))
+        floor = max(1, int(new[0] * rules.STARBASE_UPGRADE_MIN_FRACTION))
+        return (max(delta[0], floor), delta[1], delta[2], delta[3])
     raise ValueError(f"Unknown production item type: {item_type}")
 
 
@@ -140,8 +172,27 @@ def process_production(game: "GameState", planet: Planet, available: int) -> Non
     while available > 0 and planet.production_queue:
         item = planet.production_queue[0]
         res_cost, ir_cost, bo_cost, ge_cost = item_unit_cost(
-            game, item.item_type, item.design_id
+            game, item.item_type, item.design_id, planet
         )
+
+        if item.item_type == "ship" and not item.minerals_paid:
+            # Ships need an orbital dock big enough for the hull.
+            design = game.ship_designs.get(item.design_id)
+            if design is not None and not dock_allows(game, planet, design):
+                game.events.append(
+                    GameEvent(
+                        turn=game.turn,
+                        kind="production_stalled",
+                        text=(
+                            f"Production on {planet.name} is stalled: no "
+                            f"starbase dock able to build {design.name}."
+                        ),
+                        player_id=planet.owner_id,
+                        x=planet.x,
+                        y=planet.y,
+                    )
+                )
+                return
 
         if not item.minerals_paid:
             if (
@@ -181,10 +232,41 @@ def process_production(game: "GameState", planet: Planet, available: int) -> Non
                 planet.production_queue.pop(0)
 
 
+def dock_allows(game: "GameState", planet: Planet, design) -> bool:
+    """Whether the planet's starbase can build ships of this design."""
+    from . import shipyard
+
+    if planet.starbase is None:
+        return False
+    base_design = game.ship_designs.get(planet.starbase.design_id)
+    if base_design is None:
+        return False
+    capacity = shipyard.dock_capacity_of(base_design)
+    if capacity == 0:
+        return False
+    if capacity < 0:
+        return True
+    return design.mass <= capacity
+
+
 def _complete_unit(
     game: "GameState", planet: Planet, item_type: str, design_id: Optional[int]
 ) -> None:
     """Apply the effect of one completed production unit."""
+    if item_type == "starbase":
+        design = game.ship_designs[design_id]
+        planet.starbase = Ship(id=game.allocate_ship_id(), design_id=design.id)
+        game.events.append(
+            GameEvent(
+                turn=game.turn,
+                kind="starbase_built",
+                text=f"{planet.name} has built the {design.name} starbase.",
+                player_id=planet.owner_id,
+                x=planet.x,
+                y=planet.y,
+            )
+        )
+        return
     if item_type == "mine":
         planet.mines += 1
         return

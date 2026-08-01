@@ -52,6 +52,11 @@ class Hull:
     # Colony hulls must mount a Colonization Module to be a valid design
     requires_colonization_module: bool = False
     base_scanner: float = 25.0
+    # Starbase hulls: immobile orbital structures built via the "starbase"
+    # production item. dock_capacity gates SHIP production at the planet:
+    # 0 = cannot build ships, -1 = unlimited, else max buildable ship mass.
+    is_starbase: bool = False
+    dock_capacity: int = 0
 
 
 @dataclass(frozen=True)

@@ -693,6 +693,16 @@ export interface components {
             };
             /** Requires Colonization Module */
             requires_colonization_module: boolean;
+            /**
+             * Is Starbase
+             * @default false
+             */
+            is_starbase: boolean;
+            /**
+             * Dock Capacity
+             * @default 0
+             */
+            dock_capacity: number;
             /** Available */
             available: boolean;
         };
@@ -877,6 +887,7 @@ export interface components {
              * @default 0
              */
             mined_germanium_total: number;
+            starbase?: components["schemas"]["ShipView"] | null;
             /**
              * Production Queue
              * @default []
@@ -1052,7 +1063,7 @@ export interface components {
              * Item Type
              * @enum {string}
              */
-            item_type: "mine" | "factory" | "defense" | "ship" | "stargate";
+            item_type: "mine" | "factory" | "defense" | "ship" | "stargate" | "starbase";
             /**
              * Quantity
              * @default 1

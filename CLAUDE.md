@@ -173,6 +173,28 @@ cd web && npm run gen:api
   pins them wizard-valid). Joining with a race rewrites the lobby-state
   player + homeworld env + starting tech and refreshes stored views.
 
+## Starbases (implemented)
+
+- Starbase hulls (Orbital Fort, Space Dock, Space Station) are regular
+  designer hulls flagged `is_starbase`; a planet holds at most one starbase
+  as `Planet.starbase` (a single `Ship`, so combat damage sticks). Every
+  homeworld starts with the shared "Stardock" starter (design id 2).
+- The `"starbase"` production item (with `design_id`) builds one; replacing
+  an existing starbase is an upgrade priced at the component-wise cost
+  delta (resource floor `STARBASE_UPGRADE_MIN_FRACTION`).
+- **Ships require a dock**: `Hull.dock_capacity` (0 = none — Orbital Fort,
+  -1 = unlimited, else max ship mass). Validation accepts a ship queued
+  behind a starbase item in the same queue; production stalls with an event
+  if the dock is missing/too small at build time.
+- Combat: starbases join orbital battles on their owner's side (ephemeral
+  fleet wrapping the actual Ship); a planet cannot be bombarded while its
+  starbase stands. Scanned enemy planets reveal the starbase design under
+  the battle-scan rule.
+- Repair phase (before combat, so last turn's wounds heal first): stationary
+  fleets heal `REPAIR_RATE_SPACE/PLANET/DOCK` of design armor per turn;
+  starbases heal themselves at `REPAIR_RATE_STARBASE`. Moving fleets don't
+  repair.
+
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 
 Everyone hostile, no diplomacy; fleets follow a multi-waypoint route

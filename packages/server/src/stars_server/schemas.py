@@ -15,11 +15,22 @@ from pydantic import BaseModel, Field
 
 
 class ProductionItemModel(BaseModel):
-    item_type: Literal["mine", "factory", "defense", "ship", "stargate"]
+    item_type: Literal["mine", "factory", "defense", "ship", "stargate", "starbase"]
     quantity: int = 1
     design_id: Optional[int] = None
     progress: int = 0
     minerals_paid: bool = False
+
+
+class ShipView(BaseModel):
+    id: int
+    design_id: int
+    fuel: int
+    cargo_ironium: int = 0
+    cargo_boranium: int = 0
+    cargo_germanium: int = 0
+    cargo_colonists: int = 0
+    damage: int = 0
 
 
 class PlanetView(BaseModel):
@@ -45,21 +56,11 @@ class PlanetView(BaseModel):
     mined_ironium_total: int = 0
     mined_boranium_total: int = 0
     mined_germanium_total: int = 0
+    starbase: Optional[ShipView] = None
     production_queue: List[ProductionItemModel] = []
     hab: int = 0
     resources_per_turn: int = 0
     mining_per_turn: Dict[str, int] = {}
-
-
-class ShipView(BaseModel):
-    id: int
-    design_id: int
-    fuel: int
-    cargo_ironium: int = 0
-    cargo_boranium: int = 0
-    cargo_germanium: int = 0
-    cargo_colonists: int = 0
-    damage: int = 0
 
 
 class WaypointTask(BaseModel):
@@ -181,6 +182,8 @@ class HullView(BaseModel):
     cost_germanium: int
     tech_requirements: Dict[str, int]
     requires_colonization_module: bool
+    is_starbase: bool = False
+    dock_capacity: int = 0
     available: bool
 
 

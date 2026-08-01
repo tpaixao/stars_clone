@@ -246,6 +246,7 @@ class TestBombardment:
     def test_bombardment_kills_colonists(self):
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None  # test raw bombardment, pre-starbase
         cruiser = big_cruiser(game)
         add_fleet(game, alice, cruiser, bob_home.x, bob_home.y)
         pop_before = bob_home.population
@@ -258,6 +259,7 @@ class TestBombardment:
     def test_bombardment_counts_torpedoes(self):
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None  # test raw bombardment, pre-starbase
         torp = register(game, "Torp Destroyer", 5, [1, 8, 8, 8, None, None, None])
         add_fleet(game, alice, torp, bob_home.x, bob_home.y)
         pop_before = bob_home.population
@@ -271,6 +273,7 @@ class TestBombardment:
     def test_defenses_mitigate(self):
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None  # test raw bombardment, pre-starbase
         bob_home.defenses = 20  # divisor 1 + 0.05*20 = 2
         cruiser = big_cruiser(game)
         add_fleet(game, alice, cruiser, bob_home.x, bob_home.y)
@@ -295,6 +298,7 @@ class TestBombardment:
     def test_extinction_reverts_planet_and_halves_infrastructure(self):
         game, alice, bob = make_game()
         bob_home = game.galaxy.get_planet(bob.home_world_id)
+        bob_home.starbase = None  # test raw bombardment, pre-starbase
         bob_home.population = 1000
         bob_home.mines = 10
         bob_home.factories = 8

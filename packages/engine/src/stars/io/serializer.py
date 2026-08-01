@@ -72,6 +72,11 @@ class Serializer:
             "mined_ironium_total": planet.mined_ironium_total,
             "mined_boranium_total": planet.mined_boranium_total,
             "mined_germanium_total": planet.mined_germanium_total,
+            "starbase": (
+                self.ship_to_dict(planet.starbase)
+                if planet.starbase is not None
+                else None
+            ),
             "production_queue": [
                 self.production_item_to_dict(item) for item in planet.production_queue
             ],
@@ -102,6 +107,11 @@ class Serializer:
             mined_ironium_total=data.get("mined_ironium_total", 0),
             mined_boranium_total=data.get("mined_boranium_total", 0),
             mined_germanium_total=data.get("mined_germanium_total", 0),
+            starbase=(
+                self.dict_to_ship(data["starbase"])
+                if data.get("starbase")
+                else None
+            ),
             production_queue=[
                 self.dict_to_production_item(d)
                 for d in data.get("production_queue", [])
@@ -456,6 +466,8 @@ class Serializer:
             "cost_germanium": hull.cost_germanium,
             "tech_requirements": hull.tech_requirements,
             "requires_colonization_module": hull.requires_colonization_module,
+            "is_starbase": hull.is_starbase,
+            "dock_capacity": hull.dock_capacity,
         }
 
     def component_to_dict(self, comp: Component) -> Dict[str, Any]:
@@ -831,6 +843,7 @@ class Serializer:
                 d["factories"] = 0
                 d["defenses"] = 0
                 d["has_stargate"] = False
+                d["starbase"] = None
                 d["surface_ironium"] = 0
                 d["surface_boranium"] = 0
                 d["surface_germanium"] = 0
@@ -877,6 +890,13 @@ class Serializer:
             return d
 
         scanned_design_ids = {s.design_id for f in scanned_fleets for s in f.ships}
+        # Scanned enemy planets reveal their starbase's design (name + hull,
+        # same battle-scan rule as fleets)
+        scanned_design_ids |= {
+            p.starbase.design_id
+            for p in scanned_planets
+            if p.starbase is not None
+        }
 
         def enemy_fleet_view(fleet: Fleet) -> Dict[str, Any]:
             """A scanned enemy fleet: current heading shown, route hidden."""

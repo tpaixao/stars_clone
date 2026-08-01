@@ -112,6 +112,9 @@ class TestColonizeTask:
         game, alice, home = make_game()
         bob = game.players[1]
         bob_home = game.galaxy.get_planet(bob.home_world_id)
+        # Strip the defending starbase: this test is about the colonize
+        # failure path, not the orbital battle the starbase would win.
+        bob_home.starbase = None
         fleet = add_colony_fleet(game, alice, bob_home.x - 4, bob_home.y)
         fleet.waypoints = [
             Waypoint(

@@ -279,6 +279,9 @@ class TurnProcessor:
         if planet.owner_id != player_id:
             return f"{planet.name} is not owned by player"
         player = self.game.get_player(player_id)
+        # A starbase item earlier in the queue satisfies later ships' dock
+        # requirement (the queue builds it first).
+        pending_dock = None
         for item in order.items:
             if item.item_type not in ITEM_TYPES:
                 return f"Unknown production item type: {item.item_type}"
@@ -288,8 +291,30 @@ class TurnProcessor:
                 design = self.game.ship_designs.get(item.design_id)
                 if design is None:
                     return f"Ship design {item.design_id} not found"
+                if shipyard.is_starbase_design(design):
+                    return f"{design.name} is a starbase design; queue it as a starbase"
                 if not shipyard.can_build(player, design):
                     return f"Cannot build {design.name}: not owned or tech requirements not met"
+                dock_ok = economy.dock_allows(self.game, planet, design)
+                if not dock_ok and pending_dock is not None:
+                    capacity = shipyard.dock_capacity_of(pending_dock)
+                    dock_ok = capacity < 0 or (
+                        capacity > 0 and design.mass <= capacity
+                    )
+                if not dock_ok:
+                    return (
+                        f"{planet.name} needs a starbase dock able to build "
+                        f"{design.name}"
+                    )
+            if item.item_type == "starbase":
+                design = self.game.ship_designs.get(item.design_id)
+                if design is None:
+                    return f"Starbase design {item.design_id} not found"
+                if not shipyard.is_starbase_design(design):
+                    return f"{design.name} is not a starbase design"
+                if not shipyard.can_build(player, design):
+                    return f"Cannot build {design.name}: not owned or tech requirements not met"
+                pending_dock = design
             if item.item_type == "stargate":
                 if not shipyard.meets_tech(player, rules.STARGATE_TECH):
                     return "Tech requirements not met for stargate"
@@ -899,6 +924,45 @@ class TurnProcessor:
             if event:
                 self.game.events.append(event)
 
+    def process_repair(self) -> None:
+        """Heal armor damage on stationary fleets and starbases.
+
+        Rate depends on where the fleet sits: deep space < owned planet <
+        owned planet with a starbase dock. Moving fleets don't repair.
+        Starbases repair themselves at their own rate.
+        """
+        for fleet in self.game.fleets:
+            if fleet.is_moving():
+                continue
+            rate = rules.REPAIR_RATE_SPACE
+            for planet in self.game.galaxy.planets:
+                if (
+                    planet.owner_id == fleet.owner_id
+                    and fleet.distance_to(planet.x, planet.y) <= 0.1
+                ):
+                    rate = (
+                        rules.REPAIR_RATE_DOCK
+                        if planet.starbase is not None
+                        else rules.REPAIR_RATE_PLANET
+                    )
+                    break
+            for ship in fleet.ships:
+                if ship.damage <= 0:
+                    continue
+                design = self.game.ship_designs.get(ship.design_id)
+                armor = design.armor if design else 1
+                ship.damage -= min(ship.damage, max(1, int(armor * rate)))
+
+        for planet in self.game.galaxy.planets:
+            base = planet.starbase
+            if base is None or base.damage <= 0:
+                continue
+            design = self.game.ship_designs.get(base.design_id)
+            armor = design.armor if design else 1
+            base.damage -= min(
+                base.damage, max(1, int(armor * rules.REPAIR_RATE_STARBASE))
+            )
+
     def update_scanning(self) -> None:
         """Update scanning/visibility for all players."""
         for player in self.game.players:
@@ -923,14 +987,17 @@ class TurnProcessor:
         1. Player orders (validated and applied per player, in player order)
         2. Fleet movement (then free refuel at friendly planets, then any
            colonize/transfer tasks on waypoints reached this turn, then
-           minefield strikes/laying/decay)
-        3. Combat where hostile fleets share a location
-        4. Bombardment of undefended enemy planets
+           ship repair, then minefield strikes/laying/decay)
+        3. Combat where hostile fleets share a location (starbases join)
+        4. Bombardment of undefended enemy planets (blocked by a starbase)
         5. Economy: mining -> research funding -> production
         6. Population growth/death
         7. Victory check (eliminations, win conditions)
         8. Scanning / fog-of-war update
         9. Turn counter advance
+
+        Repair runs BEFORE combat so damage taken last turn heals first;
+        wounds from this turn's battles persist into the next.
 
         Each TurnResult carries the events relevant to that player
         (their own plus broadcasts).
@@ -947,6 +1014,7 @@ class TurnProcessor:
         arrivals = self.process_movement()
         self.process_refueling()
         self.process_waypoint_tasks(arrivals)
+        self.process_repair()
 
         # 2b. Minefields: strikes from this turn's movement, then laying, decay
         minefields.process_mine_strikes(self.game, self._move_segments)

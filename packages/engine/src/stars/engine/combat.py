@@ -277,17 +277,62 @@ def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
 
 
 def process_combat(game: GameState) -> None:
-    """Resolve battles wherever fleets of different owners share a location."""
-    for cluster in _group_fleets_by_location(list(game.fleets)):
+    """Resolve battles wherever fleets of different owners share a location.
+
+    A planet's starbase joins the battle on its owner's side as an
+    immobile participant (wrapped in an ephemeral fleet holding the actual
+    starbase Ship, so damage sticks). A destroyed starbase is removed from
+    its planet after the fighting.
+    """
+    participants = list(game.fleets)
+    starbase_planets = []
+    for planet in game.galaxy.planets:
+        if planet.starbase is not None and planet.owner_id is not None:
+            participants.append(
+                Fleet(
+                    id=-planet.id - 1,  # ephemeral, never in game.fleets
+                    name=f"{planet.name} starbase",
+                    owner_id=planet.owner_id,
+                    x=planet.x,
+                    y=planet.y,
+                    ships=[planet.starbase],
+                )
+            )
+            starbase_planets.append(planet)
+
+    for cluster in _group_fleets_by_location(participants):
         owners = {f.owner_id for f in cluster}
         if len(owners) >= 2:
             _resolve_battle(game, cluster)
+
+    for planet in starbase_planets:
+        if (
+            planet.starbase is not None
+            and _ship_armor_remaining(game, planet.starbase) <= 0
+        ):
+            design = game.ship_designs.get(planet.starbase.design_id)
+            name = design.name if design else "starbase"
+            planet.starbase = None
+            game.events.append(
+                GameEvent(
+                    turn=game.turn,
+                    kind="combat",
+                    text=f"The {name} starbase over {planet.name} was destroyed.",
+                    player_id=planet.owner_id,
+                    x=planet.x,
+                    y=planet.y,
+                )
+            )
 
 
 def process_bombardment(game: GameState) -> None:
     """Armed fleets bombard undefended enemy planets they orbit."""
     for planet in game.galaxy.planets:
         if planet.owner_id is None or planet.population <= 0:
+            continue
+        if planet.starbase is not None:
+            # The starbase shields the planet; it must fall in orbital
+            # combat before bombardment can begin.
             continue
 
         orbiting = [

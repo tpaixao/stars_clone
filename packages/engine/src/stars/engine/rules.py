@@ -80,7 +80,14 @@ MINE_RADIUS_PER_SQRT = 1.0  # field radius in LY = sqrt(num_mines) * this
 MINE_STRIKE_LOSS = 20  # mines a field loses when a fleet strikes it
 
 # --- Stargates ---
-STARGATE_COST = (100, 20, 0, 40)  # resources, ironium, boranium, germanium
+STARGATE_COST = (100, 20, 0, 40)
+STARBASE_UPGRADE_MIN_FRACTION = 0.1  # resource floor when upgrading in place
+
+# --- Ship repair (fraction of design armor healed per turn) ---
+REPAIR_RATE_SPACE = 0.02  # stationary in deep space
+REPAIR_RATE_PLANET = 0.05  # orbiting an owned planet
+REPAIR_RATE_DOCK = 0.20  # orbiting an owned planet with a starbase
+REPAIR_RATE_STARBASE = 0.10  # the starbase itself  # resources, ironium, boranium, germanium
 STARGATE_RANGE = 150.0  # max LY between two gates for a jump
 STARGATE_TECH = {"propulsion": 4}  # tech required to build a stargate
 

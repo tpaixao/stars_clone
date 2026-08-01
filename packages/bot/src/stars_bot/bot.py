@@ -192,7 +192,16 @@ def _available_components(view: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _available_hulls(view: Dict[str, Any]) -> List[Dict[str, Any]]:
-    return [h for h in view.get("hulls", []) if h.get("available")]
+    """Buildable SHIP hulls (starbase hulls are never recipe material)."""
+    return [
+        h
+        for h in view.get("hulls", [])
+        if h.get("available") and not h.get("is_starbase")
+    ]
+
+
+def _starbase_hull_ids(view: Dict[str, Any]) -> set:
+    return {h["id"] for h in view.get("hulls", []) if h.get("is_starbase")}
 
 
 def _best_engine(comps: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -467,7 +476,17 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
     # --- ship designs: stage upgrades, pick the best buildable per role ---
     orders.extend(_plan_design_orders(view))
 
-    usable_designs = _usable_designs(view)
+    sb_hull_ids = _starbase_hull_ids(view)
+    all_usable = _usable_designs(view)
+    # Cheapest buildable starbase design (for colonies without a dock)
+    starbase_design = min(
+        (d for d in all_usable if d.get("hull_id") in sb_hull_ids),
+        key=lambda d: (d.get("cost_resources", 0), d["id"]),
+        default=None,
+    )
+    usable_designs = [
+        d for d in all_usable if d.get("hull_id") not in sb_hull_ids
+    ]
     colony_design = max(
         (d for d in usable_designs if d.get("is_colonizer")),
         key=lambda d: (d.get("cargo_capacity", 0), d["id"]),
@@ -742,6 +761,7 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
             warship_design=warship_design,
             scout_design=scout_design,
             minelayer_design=minelayer_design,
+            starbase_design=starbase_design,
             want_colony_ship=bool(colony_targets) and loaded_or_building_colony < 2,
             want_minelayer=want_minelayer,
             want_stargate=want_stargate and not planet.get("has_stargate"),
@@ -799,10 +819,23 @@ def _plan_production(
     want_minelayer: bool,
     want_stargate: bool,
     enemy_seen: bool,
+    starbase_design: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Build order for one planet with an empty queue."""
     items: List[Dict[str, Any]] = []
     pop = planet["population"]
+    # Ships need an orbital dock: queue one first on dockless colonies, and
+    # only queue ships when a dock exists or is queued right here.
+    has_dock = planet.get("starbase") is not None
+    if not has_dock and starbase_design is not None:
+        items.append(
+            {
+                "item_type": "starbase",
+                "design_id": starbase_design["id"],
+                "quantity": 1,
+            }
+        )
+        has_dock = True
 
     max_mines = pop // 1000
     if planet["mines"] < max_mines:
@@ -824,6 +857,9 @@ def _plan_production(
 
     if want_stargate and not planet.get("has_stargate"):
         items.append({"item_type": "stargate", "quantity": 1})
+
+    if not has_dock:
+        return items  # no dock and none buildable: infrastructure only
 
     if want_colony_ship and colony_design is not None:
         items.append(

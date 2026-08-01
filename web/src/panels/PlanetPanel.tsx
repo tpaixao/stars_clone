@@ -46,8 +46,24 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
   const removeItem = (index: number) =>
     setQueue(queue.filter((_, i) => i !== index));
 
+  const starbaseHullIds = new Set(
+    (view?.hulls ?? []).filter((h) => h.is_starbase).map((h) => h.id),
+  );
   const buildableShips =
-    view?.ship_designs.filter((d) => d.available) ?? [];
+    view?.ship_designs.filter(
+      (d) => d.available && !starbaseHullIds.has(d.hull_id ?? -1),
+    ) ?? [];
+  const buildableStarbases =
+    view?.ship_designs.filter(
+      (d) =>
+        d.available &&
+        starbaseHullIds.has(d.hull_id ?? -1) &&
+        d.id !== planet.starbase?.design_id,
+    ) ?? [];
+  const starbaseDesign = view?.ship_designs.find(
+    (d) => d.id === planet.starbase?.design_id,
+  );
+  const hasDock = planet.starbase != null;
 
   const fleetsInOrbit =
     view?.my_fleets.filter(
@@ -104,6 +120,16 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
               </tr>
             </>
           )}
+          {planet.starbase != null && (
+            <tr>
+              <td>Starbase</td>
+              <td>
+                {starbaseDesign?.name ?? "unknown design"}
+                {(planet.starbase.damage ?? 0) > 0 &&
+                  ` (${planet.starbase.damage} damage)`}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
 
@@ -133,8 +159,8 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
             {queue.map((item, i) => (
               <li key={i}>
                 <span>
-                  {item.quantity}× {item.item_type === "ship"
-                    ? view?.ship_designs.find((d) => d.id === item.design_id)?.name ?? "ship"
+                  {item.quantity}× {item.item_type === "ship" || item.item_type === "starbase"
+                    ? view?.ship_designs.find((d) => d.id === item.design_id)?.name ?? item.item_type
                     : item.item_type}
                   {(item.progress ?? 0) > 0 && (
                     <span className="muted"> (in progress)</span>
@@ -153,10 +179,16 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                 <button onClick={() => addItem("stargate")}>+ Stargate</button>
               )}
           </div>
+          {!hasDock && !queue.some((q) => q.item_type === "starbase") && (
+            <p className="muted">
+              Ships need a starbase dock — queue a starbase first.
+            </p>
+          )}
           <div className="button-row wrap">
             {buildableShips.map((d) => (
               <button
                 key={d.id}
+                disabled={!hasDock && !queue.some((q) => q.item_type === "starbase")}
                 title={`${d.cost_resources} res · ${d.cost_ironium} Fe · ${d.cost_boranium} Bo · ${d.cost_germanium} Ge`}
                 onClick={() => addItem("ship", d.id)}
               >
@@ -164,6 +196,19 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
               </button>
             ))}
           </div>
+          {buildableStarbases.length > 0 && (
+            <div className="button-row wrap">
+              {buildableStarbases.map((d) => (
+                <button
+                  key={d.id}
+                  title={`Starbase · ${d.cost_resources} res (upgrades pay the delta)`}
+                  onClick={() => addItem("starbase", d.id)}
+                >
+                  ⨁ {d.name}
+                </button>
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

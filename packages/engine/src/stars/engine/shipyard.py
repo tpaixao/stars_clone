@@ -105,6 +105,69 @@ HULLS: Dict[int, Hull] = {
             cost_germanium=7,
             tech_requirements={"weapons": 4, "construction": 3},
         ),
+        # Starbase hulls: immobile, no engine slots, built via the
+        # "starbase" production item. dock_capacity gates ship production.
+        Hull(
+            id=7,
+            name="Orbital Fort",
+            mass=0,
+            base_armor=100,
+            base_fuel=0,
+            slots=(SLOT_WEAPON, SLOT_WEAPON, SLOT_DEFENSE, SLOT_DEFENSE),
+            cost_resources=40,
+            cost_ironium=20,
+            cost_boranium=10,
+            cost_germanium=10,
+            is_starbase=True,
+            dock_capacity=0,
+        ),
+        Hull(
+            id=8,
+            name="Space Dock",
+            mass=0,
+            base_armor=150,
+            base_fuel=0,
+            slots=(
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_DEFENSE,
+                SLOT_DEFENSE,
+                SLOT_ELECTRONICS,
+            ),
+            cost_resources=60,
+            cost_ironium=25,
+            cost_boranium=10,
+            cost_germanium=20,
+            tech_requirements={"construction": 2},
+            is_starbase=True,
+            dock_capacity=120,
+        ),
+        Hull(
+            id=9,
+            name="Space Station",
+            mass=0,
+            base_armor=400,
+            base_fuel=0,
+            slots=(
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_WEAPON,
+                SLOT_DEFENSE,
+                SLOT_DEFENSE,
+                SLOT_DEFENSE,
+                SLOT_ELECTRONICS,
+                SLOT_ELECTRONICS,
+                SLOT_GENERAL,
+            ),
+            cost_resources=150,
+            cost_ironium=60,
+            cost_boranium=30,
+            cost_germanium=40,
+            tech_requirements={"construction": 6},
+            is_starbase=True,
+            dock_capacity=-1,
+        ),
         Hull(
             id=6,
             name="Cruiser",
@@ -318,6 +381,27 @@ STARTER_NAME = "Pathfinder"
 STARTER_HULL_ID = 1  # Scout
 STARTER_SLOT_FILLS: List[Optional[int]] = [1, 16, 24]  # Settler's Delight, Bat Scanner, Fuel Tank
 
+# Shared starter starbase pre-built on every homeworld (rebuilding one
+# elsewhere requires the Space Dock's construction tech).
+STARBASE_STARTER_NAME = "Stardock"
+STARBASE_STARTER_HULL_ID = 8  # Space Dock
+# Laser, Laser, Tritanium Armor x2, Bat Scanner
+STARBASE_STARTER_SLOT_FILLS: List[Optional[int]] = [5, 5, 10, 10, 16]
+
+
+def is_starbase_design(design: ShipDesign) -> bool:
+    """Whether a compiled design sits on a starbase hull."""
+    hull = HULLS.get(design.hull_id) if design.hull_id is not None else None
+    return bool(hull and hull.is_starbase)
+
+
+def dock_capacity_of(design: ShipDesign) -> int:
+    """Ship-production capacity of a starbase design (see Hull.dock_capacity)."""
+    hull = HULLS.get(design.hull_id) if design.hull_id is not None else None
+    if hull is None or not hull.is_starbase:
+        return 0
+    return hull.dock_capacity
+
 
 def meets_tech(player: Player, tech_requirements: Dict[str, int]) -> bool:
     """Whether the player's tech levels meet a set of requirements."""
@@ -493,6 +577,17 @@ def starter_design(design_id: int) -> ShipDesign:
         STARTER_NAME,
         HULLS[STARTER_HULL_ID],
         STARTER_SLOT_FILLS,
+        design_id=design_id,
+        owner_id=None,
+    )
+
+
+def starter_starbase_design(design_id: int) -> ShipDesign:
+    """The shared starter Space Dock pre-built on every homeworld."""
+    return compile_design(
+        STARBASE_STARTER_NAME,
+        HULLS[STARBASE_STARTER_HULL_ID],
+        STARBASE_STARTER_SLOT_FILLS,
         design_id=design_id,
         owner_id=None,
     )

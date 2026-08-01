@@ -8,7 +8,7 @@ from typing import Optional, List, Dict
 
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
-from ..models.fleet import Fleet, ShipDesign
+from ..models.fleet import Fleet, Ship, ShipDesign
 from ..models.minefield import Minefield
 from ..models.player import Player, Race
 from . import racewizard, shipyard
@@ -170,12 +170,14 @@ def create_new_game(
     # Assign homeworlds
     generator.assign_homeworlds(galaxy, players)
 
-    # Every player starts with the shared compiled starter Scout; all other
-    # designs are player-created via CreateDesignOrder.
+    # Every player starts with the shared compiled starter Scout and the
+    # shared starter Space Dock design; all other designs are player-created
+    # via CreateDesignOrder.
     starter = shipyard.starter_design(design_id=1)
-    ship_designs = {starter.id: starter}
+    starter_base = shipyard.starter_starbase_design(design_id=2)
+    ship_designs = {starter.id: starter, starter_base.id: starter_base}
 
-    # Create starting fleets
+    # Create starting fleets and homeworld starbases
     fleets = []
     fleet_id = 1
     ship_id = 1
@@ -192,6 +194,8 @@ def create_new_game(
                     ship_id += 1
                 fleets.append(fleet)
                 fleet_id += 1
+                hw.starbase = Ship(id=ship_id, design_id=starter_base.id)
+                ship_id += 1
 
     return GameState(
         turn=1,
@@ -201,7 +205,7 @@ def create_new_game(
         ship_designs=ship_designs,
         next_fleet_id=fleet_id,
         next_ship_id=ship_id,
-        next_design_id=starter.id + 1,
+        next_design_id=starter_base.id + 1,
         seed=seed,
         rng=random.Random(seed),
     )
