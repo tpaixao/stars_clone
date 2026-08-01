@@ -9,6 +9,7 @@ import { MessagesPanel } from "./panels/MessagesPanel";
 import { PlanetPanel } from "./panels/PlanetPanel";
 import { RelationsPanel } from "./panels/RelationsPanel";
 import { ResearchPanel } from "./panels/ResearchPanel";
+import { ScorePanel } from "./panels/ScorePanel";
 import { TurnBar } from "./panels/TurnBar";
 import { useGameDispatch, useGameState } from "./state/gameStore";
 
@@ -108,6 +109,7 @@ export function GameScreen({
             </div>
           )}
           <ResearchPanel view={view} />
+          <ScorePanel view={view} />
           <RelationsPanel view={view} />
           <MessagesPanel view={view} />
         </aside>

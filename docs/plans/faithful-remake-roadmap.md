@@ -1,8 +1,9 @@
 # Faithful Stars! Remake — Completion Roadmap
 
-Status as of 2026-08-01: **M0–M7 done** (commits `55724bd`, `6dec86a`,
-`8c2572f`, `380517b`, `64b6247`, `41b65a5`, `9fd35d6`, `0f750f3`).
-Next: **M8**.
+Status as of 2026-08-01: **M0–M8 done** — the roadmap is complete
+(commits `55724bd`, `6dec86a`, `8c2572f`, `380517b`, `64b6247`, `41b65a5`,
+`9fd35d6`, `0f750f3`; M8 hash pinned in a follow-up commit).
+Next: the **Stretch** list.
 
 ## Context
 
@@ -135,10 +136,25 @@ warfare after both.
 - Bot: reads each field's `safe_warp` off the view instead of one global
   `MINE_SAFE_WARP`.
 
-### M8 — Endgame & exotics
-- Configurable victory conditions at game creation; mineral packets + mass
-  drivers (completes PP); wormholes; random events; Mystery Trader (last,
-  optional); public score graph.
+### ✅ M8 — Endgame & exotics
+- Configurable victory conditions at game creation: a `VictoryConditions`
+  table (planet share / tech in N fields / score / exceed second place /
+  capital ships) with `conditions_needed` and a `min_turns` grace period.
+  Defaults reproduce the old 60%-of-planets rule; last survivor always
+  wins regardless. `combat.check_victory` moved to `engine/scoring.py`.
+- Public score graph: per-turn scores for **every** player in every
+  player's view (`score_history`), which is also what makes the
+  exceed-second-place condition playable. Web renders a sparkline + table.
+- Mass drivers + mineral packets, completing **PP**: catch the load if
+  your driver matches the speed, else it lands as a meteor strike
+  (colonists and defenses lost, part of the cargo salvaged).
+- Wormholes: unowned linked pairs generated with the map; moving onto a
+  mouth flings a fleet out of its partner. Mouths stay clear of planets
+  (an in-orbit mouth would eat every arriving fleet) and unstable ones
+  drift.
+- Random events (comet strikes, mineral discoveries) and the Mystery
+  Trader, which sells a tech level in the buyer's weakest field — all
+  rng-driven and therefore replay-identical.
 
 ### Stretch
 - 10×10 tactical board + battle VCR consuming M5's battle log; LLM-driven

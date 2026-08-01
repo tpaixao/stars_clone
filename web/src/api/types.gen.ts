@@ -528,6 +528,7 @@ export interface components {
             seed?: number | null;
             /** Players */
             players: components["schemas"]["PlayerSlotIn"][];
+            victory_conditions?: components["schemas"]["VictoryConditionsView"] | null;
         };
         /** CreateGameResponse */
         CreateGameResponse: {
@@ -1187,7 +1188,40 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["RemoteMineOrderIn"] | components["schemas"]["ScrapOrderIn"] | components["schemas"]["DetonateMinefieldsOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["InvadeOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["RemoteMineOrderIn"] | components["schemas"]["SendPacketOrderIn"] | components["schemas"]["ScrapOrderIn"] | components["schemas"]["DetonateMinefieldsOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["InvadeOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+        };
+        /**
+         * PacketView
+         * @description A mineral packet in flight.
+         */
+        PacketView: {
+            /** Id */
+            id: number;
+            /** Owner Id */
+            owner_id: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Target Planet Id */
+            target_planet_id: number;
+            /** Warp */
+            warp: number;
+            /**
+             * Ironium
+             * @default 0
+             */
+            ironium: number;
+            /**
+             * Boranium
+             * @default 0
+             */
+            boranium: number;
+            /**
+             * Germanium
+             * @default 0
+             */
+            germanium: number;
         };
         /** PlanetView */
         PlanetView: {
@@ -1238,6 +1272,11 @@ export interface components {
              * @default false
              */
             has_stargate: boolean;
+            /**
+             * Has Mass Driver
+             * @default false
+             */
+            has_mass_driver: boolean;
             /**
              * Surface Ironium
              * @default 0
@@ -1430,6 +1469,40 @@ export interface components {
              */
             minefields: components["schemas"]["MinefieldView"][];
             /**
+             * Packets
+             * @default []
+             */
+            packets: components["schemas"]["PacketView"][];
+            /**
+             * Wormholes
+             * @default []
+             */
+            wormholes: components["schemas"]["WormholeView"][];
+            trader?: components["schemas"]["TraderView"] | null;
+            /**
+             * @default {
+             *       "planet_fraction": 0.6,
+             *       "planet_fraction_enabled": true,
+             *       "tech_level": 22,
+             *       "tech_fields": 4,
+             *       "tech_enabled": false,
+             *       "score": 11000,
+             *       "score_enabled": false,
+             *       "exceed_second_fraction": 0.2,
+             *       "exceed_second_enabled": false,
+             *       "capital_ships": 100,
+             *       "capital_ships_enabled": false,
+             *       "conditions_needed": 1,
+             *       "min_turns": 30
+             *     }
+             */
+            victory_conditions: components["schemas"]["VictoryConditionsView"];
+            /**
+             * Score History
+             * @default []
+             */
+            score_history: components["schemas"]["ScoreSnapshotView"][];
+            /**
              * Battles
              * @default []
              */
@@ -1493,7 +1566,7 @@ export interface components {
              * Item Type
              * @enum {string}
              */
-            item_type: "mine" | "factory" | "defense" | "ship" | "stargate" | "starbase" | "terraform_gravity" | "terraform_temperature" | "terraform_radiation";
+            item_type: "mine" | "factory" | "defense" | "ship" | "stargate" | "starbase" | "mass_driver" | "terraform_gravity" | "terraform_temperature" | "terraform_radiation";
             /**
              * Quantity
              * @default 1
@@ -1689,6 +1762,59 @@ export interface components {
              */
             budget_pct: number;
         };
+        /** ScoreEntryView */
+        ScoreEntryView: {
+            /** Player Id */
+            player_id: number;
+            /**
+             * Score
+             * @default 0
+             */
+            score: number;
+            /**
+             * Planets
+             * @default 0
+             */
+            planets: number;
+            /**
+             * Population
+             * @default 0
+             */
+            population: number;
+            /**
+             * Resources
+             * @default 0
+             */
+            resources: number;
+            /**
+             * Tech Levels
+             * @default 0
+             */
+            tech_levels: number;
+            /**
+             * Starbases
+             * @default 0
+             */
+            starbases: number;
+            /**
+             * Capital Ships
+             * @default 0
+             */
+            capital_ships: number;
+        };
+        /**
+         * ScoreSnapshotView
+         * @description One turn of the public score graph.
+         */
+        ScoreSnapshotView: {
+            /** Turn */
+            turn: number;
+            /**
+             * Entries
+             * @default []
+             */
+            entries: components["schemas"]["ScoreEntryView"][];
+        };
         /**
          * ScrapOrderIn
          * @description Scrap a fleet at an owned planet, recovering minerals.
@@ -1703,6 +1829,36 @@ export interface components {
             fleet_id: number;
             /** Planet Id */
             planet_id: number;
+        };
+        /**
+         * SendPacketOrderIn
+         * @description Hurl surface minerals from a mass-driver planet at another planet.
+         */
+        SendPacketOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "send_packet";
+            /** Planet Id */
+            planet_id: number;
+            /** Target Planet Id */
+            target_planet_id: number;
+            /**
+             * Ironium
+             * @default 0
+             */
+            ironium: number;
+            /**
+             * Boranium
+             * @default 0
+             */
+            boranium: number;
+            /**
+             * Germanium
+             * @default 0
+             */
+            germanium: number;
         };
         /** ShipView */
         ShipView: {
@@ -1762,6 +1918,20 @@ export interface components {
             /** Turn Processed */
             turn_processed: boolean;
         };
+        /**
+         * TraderView
+         * @description The Mystery Trader's position and heading.
+         */
+        TraderView: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Destination X */
+            destination_x: number;
+            /** Destination Y */
+            destination_y: number;
+        };
         /** TransferOrderIn */
         TransferOrderIn: {
             /**
@@ -1806,6 +1976,77 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VictoryConditionsView
+         * @description The win conditions a game plays by (public to every player).
+         */
+        VictoryConditionsView: {
+            /**
+             * Planet Fraction
+             * @default 0.6
+             */
+            planet_fraction: number;
+            /**
+             * Planet Fraction Enabled
+             * @default true
+             */
+            planet_fraction_enabled: boolean;
+            /**
+             * Tech Level
+             * @default 22
+             */
+            tech_level: number;
+            /**
+             * Tech Fields
+             * @default 4
+             */
+            tech_fields: number;
+            /**
+             * Tech Enabled
+             * @default false
+             */
+            tech_enabled: boolean;
+            /**
+             * Score
+             * @default 11000
+             */
+            score: number;
+            /**
+             * Score Enabled
+             * @default false
+             */
+            score_enabled: boolean;
+            /**
+             * Exceed Second Fraction
+             * @default 0.2
+             */
+            exceed_second_fraction: number;
+            /**
+             * Exceed Second Enabled
+             * @default false
+             */
+            exceed_second_enabled: boolean;
+            /**
+             * Capital Ships
+             * @default 100
+             */
+            capital_ships: number;
+            /**
+             * Capital Ships Enabled
+             * @default false
+             */
+            capital_ships_enabled: boolean;
+            /**
+             * Conditions Needed
+             * @default 1
+             */
+            conditions_needed: number;
+            /**
+             * Min Turns
+             * @default 30
+             */
+            min_turns: number;
         };
         /** Waypoint */
         Waypoint: {
@@ -1872,6 +2113,26 @@ export interface components {
              * @default 0
              */
             accuracy: number;
+        };
+        /**
+         * WormholeView
+         * @description One mouth of a wormhole pair.
+         */
+        WormholeView: {
+            /** Id */
+            id: number;
+            /** Partner Id */
+            partner_id: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Stability
+             * @default stable
+             * @enum {string}
+             */
+            stability: "stable" | "unstable";
         };
     };
     responses: never;

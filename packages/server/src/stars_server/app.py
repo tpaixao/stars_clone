@@ -41,6 +41,11 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             galaxy_size=body.galaxy_size,
             players=[p.model_dump() for p in body.players],
             seed=body.seed,
+            victory_conditions=(
+                body.victory_conditions.model_dump()
+                if body.victory_conditions
+                else None
+            ),
         )
 
     @app.get("/api/games", response_model=list[schemas.GameListEntry])

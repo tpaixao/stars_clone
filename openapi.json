@@ -1145,6 +1145,16 @@
       },
       "type": "array",
       "title": "Players"
+     },
+     "victory_conditions": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/VictoryConditionsView"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "type": "object",
@@ -2429,6 +2439,9 @@
          "$ref": "#/components/schemas/RemoteMineOrderIn"
         },
         {
+         "$ref": "#/components/schemas/SendPacketOrderIn"
+        },
+        {
          "$ref": "#/components/schemas/ScrapOrderIn"
         },
         {
@@ -2478,6 +2491,7 @@
          "remote_mine": "#/components/schemas/RemoteMineOrderIn",
          "research": "#/components/schemas/ResearchOrderIn",
          "scrap": "#/components/schemas/ScrapOrderIn",
+         "send_packet": "#/components/schemas/SendPacketOrderIn",
          "split": "#/components/schemas/SplitOrderIn",
          "transfer": "#/components/schemas/TransferOrderIn"
         }
@@ -2494,6 +2508,60 @@
     ],
     "title": "OrdersDocument",
     "description": "A player's complete orders for one turn (replace-whole-document)."
+   },
+   "PacketView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "owner_id": {
+      "type": "integer",
+      "title": "Owner Id"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "target_planet_id": {
+      "type": "integer",
+      "title": "Target Planet Id"
+     },
+     "warp": {
+      "type": "integer",
+      "title": "Warp"
+     },
+     "ironium": {
+      "type": "integer",
+      "title": "Ironium",
+      "default": 0
+     },
+     "boranium": {
+      "type": "integer",
+      "title": "Boranium",
+      "default": 0
+     },
+     "germanium": {
+      "type": "integer",
+      "title": "Germanium",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "owner_id",
+     "x",
+     "y",
+     "target_planet_id",
+     "warp"
+    ],
+    "title": "PacketView",
+    "description": "A mineral packet in flight."
    },
    "PlanetView": {
     "properties": {
@@ -2571,6 +2639,11 @@
      "has_stargate": {
       "type": "boolean",
       "title": "Has Stargate",
+      "default": false
+     },
+     "has_mass_driver": {
+      "type": "boolean",
+      "title": "Has Mass Driver",
       "default": false
      },
      "surface_ironium": {
@@ -2955,6 +3028,58 @@
       "title": "Minefields",
       "default": []
      },
+     "packets": {
+      "items": {
+       "$ref": "#/components/schemas/PacketView"
+      },
+      "type": "array",
+      "title": "Packets",
+      "default": []
+     },
+     "wormholes": {
+      "items": {
+       "$ref": "#/components/schemas/WormholeView"
+      },
+      "type": "array",
+      "title": "Wormholes",
+      "default": []
+     },
+     "trader": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TraderView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "victory_conditions": {
+      "$ref": "#/components/schemas/VictoryConditionsView",
+      "default": {
+       "planet_fraction": 0.6,
+       "planet_fraction_enabled": true,
+       "tech_level": 22,
+       "tech_fields": 4,
+       "tech_enabled": false,
+       "score": 11000,
+       "score_enabled": false,
+       "exceed_second_fraction": 0.2,
+       "exceed_second_enabled": false,
+       "capital_ships": 100,
+       "capital_ships_enabled": false,
+       "conditions_needed": 1,
+       "min_turns": 30
+      }
+     },
+     "score_history": {
+      "items": {
+       "$ref": "#/components/schemas/ScoreSnapshotView"
+      },
+      "type": "array",
+      "title": "Score History",
+      "default": []
+     },
      "battles": {
       "items": {
        "$ref": "#/components/schemas/BattleView"
@@ -3136,6 +3261,7 @@
        "ship",
        "stargate",
        "starbase",
+       "mass_driver",
        "terraform_gravity",
        "terraform_temperature",
        "terraform_radiation"
@@ -3414,6 +3540,76 @@
     ],
     "title": "ResearchOrderIn"
    },
+   "ScoreEntryView": {
+    "properties": {
+     "player_id": {
+      "type": "integer",
+      "title": "Player Id"
+     },
+     "score": {
+      "type": "integer",
+      "title": "Score",
+      "default": 0
+     },
+     "planets": {
+      "type": "integer",
+      "title": "Planets",
+      "default": 0
+     },
+     "population": {
+      "type": "integer",
+      "title": "Population",
+      "default": 0
+     },
+     "resources": {
+      "type": "integer",
+      "title": "Resources",
+      "default": 0
+     },
+     "tech_levels": {
+      "type": "integer",
+      "title": "Tech Levels",
+      "default": 0
+     },
+     "starbases": {
+      "type": "integer",
+      "title": "Starbases",
+      "default": 0
+     },
+     "capital_ships": {
+      "type": "integer",
+      "title": "Capital Ships",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "player_id"
+    ],
+    "title": "ScoreEntryView"
+   },
+   "ScoreSnapshotView": {
+    "properties": {
+     "turn": {
+      "type": "integer",
+      "title": "Turn"
+     },
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/ScoreEntryView"
+      },
+      "type": "array",
+      "title": "Entries",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "turn"
+    ],
+    "title": "ScoreSnapshotView",
+    "description": "One turn of the public score graph."
+   },
    "ScrapOrderIn": {
     "properties": {
      "type": {
@@ -3438,6 +3634,46 @@
     ],
     "title": "ScrapOrderIn",
     "description": "Scrap a fleet at an owned planet, recovering minerals."
+   },
+   "SendPacketOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "send_packet",
+      "title": "Type"
+     },
+     "planet_id": {
+      "type": "integer",
+      "title": "Planet Id"
+     },
+     "target_planet_id": {
+      "type": "integer",
+      "title": "Target Planet Id"
+     },
+     "ironium": {
+      "type": "integer",
+      "title": "Ironium",
+      "default": 0
+     },
+     "boranium": {
+      "type": "integer",
+      "title": "Boranium",
+      "default": 0
+     },
+     "germanium": {
+      "type": "integer",
+      "title": "Germanium",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "planet_id",
+     "target_planet_id"
+    ],
+    "title": "SendPacketOrderIn",
+    "description": "Hurl surface minerals from a mass-driver planet at another planet."
    },
    "ShipView": {
     "properties": {
@@ -3537,6 +3773,35 @@
     ],
     "title": "SubmitOrdersResponse"
    },
+   "TraderView": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "destination_x": {
+      "type": "number",
+      "title": "Destination X"
+     },
+     "destination_y": {
+      "type": "number",
+      "title": "Destination Y"
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "destination_x",
+     "destination_y"
+    ],
+    "title": "TraderView",
+    "description": "The Mystery Trader's position and heading."
+   },
    "TransferOrderIn": {
     "properties": {
      "type": {
@@ -3620,6 +3885,78 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "VictoryConditionsView": {
+    "properties": {
+     "planet_fraction": {
+      "type": "number",
+      "title": "Planet Fraction",
+      "default": 0.6
+     },
+     "planet_fraction_enabled": {
+      "type": "boolean",
+      "title": "Planet Fraction Enabled",
+      "default": true
+     },
+     "tech_level": {
+      "type": "integer",
+      "title": "Tech Level",
+      "default": 22
+     },
+     "tech_fields": {
+      "type": "integer",
+      "title": "Tech Fields",
+      "default": 4
+     },
+     "tech_enabled": {
+      "type": "boolean",
+      "title": "Tech Enabled",
+      "default": false
+     },
+     "score": {
+      "type": "integer",
+      "title": "Score",
+      "default": 11000
+     },
+     "score_enabled": {
+      "type": "boolean",
+      "title": "Score Enabled",
+      "default": false
+     },
+     "exceed_second_fraction": {
+      "type": "number",
+      "title": "Exceed Second Fraction",
+      "default": 0.2
+     },
+     "exceed_second_enabled": {
+      "type": "boolean",
+      "title": "Exceed Second Enabled",
+      "default": false
+     },
+     "capital_ships": {
+      "type": "integer",
+      "title": "Capital Ships",
+      "default": 100
+     },
+     "capital_ships_enabled": {
+      "type": "boolean",
+      "title": "Capital Ships Enabled",
+      "default": false
+     },
+     "conditions_needed": {
+      "type": "integer",
+      "title": "Conditions Needed",
+      "default": 1
+     },
+     "min_turns": {
+      "type": "integer",
+      "title": "Min Turns",
+      "default": 30
+     }
+    },
+    "type": "object",
+    "title": "VictoryConditionsView",
+    "description": "The win conditions a game plays by (public to every player)."
    },
    "Waypoint": {
     "properties": {
@@ -3730,6 +4067,44 @@
     ],
     "title": "WeaponBatteryView",
     "description": "One (kind, range) weapon class of a compiled design."
+   },
+   "WormholeView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "partner_id": {
+      "type": "integer",
+      "title": "Partner Id"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "stability": {
+      "type": "string",
+      "enum": [
+       "stable",
+       "unstable"
+      ],
+      "title": "Stability",
+      "default": "stable"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "partner_id",
+     "x",
+     "y"
+    ],
+    "title": "WormholeView",
+    "description": "One mouth of a wormhole pair."
    }
   }
  }

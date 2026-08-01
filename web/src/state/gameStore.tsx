@@ -77,6 +77,14 @@ export type Action =
   | { type: "stage_remote_mine"; fleetId: number; active: boolean }
   | { type: "stage_scrap"; fleetId: number; planetId: number }
   | { type: "stage_detonate" }
+  | {
+      type: "stage_send_packet";
+      planetId: number;
+      targetPlanetId: number;
+      ironium: number;
+      boranium: number;
+      germanium: number;
+    }
   | { type: "stage_gate_jump"; fleetId: number; targetPlanetId: number }
   | {
       type: "stage_battle_plan";
@@ -348,6 +356,22 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           state.stagedOrders,
           (o) => o.type === "detonate_minefields",
           { type: "detonate_minefields" },
+        ),
+      };
+    case "stage_send_packet":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "send_packet" && o.planet_id === action.planetId,
+          {
+            type: "send_packet",
+            planet_id: action.planetId,
+            target_planet_id: action.targetPlanetId,
+            ironium: action.ironium,
+            boranium: action.boranium,
+            germanium: action.germanium,
+          },
         ),
       };
     case "stage_gate_jump":

@@ -34,6 +34,9 @@ class Planet:
     factories: int = 0
     defenses: int = 0
     has_stargate: bool = False
+    # Mass driver: throws mineral packets, and catches incoming ones rated
+    # at or below its own warp (see engine/packets.py)
+    has_mass_driver: bool = False
     # Surface mineral stockpiles (kT)
     surface_ironium: int = 0
     surface_boranium: int = 0

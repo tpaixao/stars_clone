@@ -19,8 +19,12 @@ from ..models.events import GameEvent
 from ..models.galaxy import Galaxy, Planet
 from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint, WaypointTask, WeaponBattery
 from ..models.minefield import Minefield
+from ..models.packet import MineralPacket
 from ..models.player import Player, Race, default_tech_levels, default_research_progress
 from ..models.production import ProductionItem
+from ..models.trader import MysteryTrader
+from ..models.victory import ScoreEntry, ScoreSnapshot, VictoryConditions
+from ..models.wormhole import Wormhole
 from ..models.orders import (
     Order,
     MoveOrder,
@@ -31,6 +35,7 @@ from ..models.orders import (
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     RemoteMineOrder,
+    SendPacketOrder,
     ScrapFleetOrder,
     DetonateMinefieldsOrder,
     GateJumpOrder,
@@ -79,6 +84,7 @@ class Serializer:
             "factories": planet.factories,
             "defenses": planet.defenses,
             "has_stargate": planet.has_stargate,
+            "has_mass_driver": planet.has_mass_driver,
             "surface_ironium": planet.surface_ironium,
             "surface_boranium": planet.surface_boranium,
             "surface_germanium": planet.surface_germanium,
@@ -117,6 +123,7 @@ class Serializer:
             factories=data.get("factories", 0),
             defenses=data.get("defenses", 0),
             has_stargate=data.get("has_stargate", False),
+            has_mass_driver=data.get("has_mass_driver", False),
             surface_ironium=data.get("surface_ironium", 0),
             surface_boranium=data.get("surface_boranium", 0),
             surface_germanium=data.get("surface_germanium", 0),
@@ -711,6 +718,164 @@ class Serializer:
             kind=data.get("kind", "standard"),
         )
 
+    # --- Packets, wormholes, the trader (M8) ---
+
+    def packet_to_dict(self, packet: MineralPacket) -> Dict[str, Any]:
+        """Convert a mineral packet to a dictionary."""
+        return {
+            "id": packet.id,
+            "owner_id": packet.owner_id,
+            "x": packet.x,
+            "y": packet.y,
+            "target_planet_id": packet.target_planet_id,
+            "warp": packet.warp,
+            "ironium": packet.ironium,
+            "boranium": packet.boranium,
+            "germanium": packet.germanium,
+        }
+
+    def dict_to_packet(self, data: Dict[str, Any]) -> MineralPacket:
+        """Convert a dictionary to a mineral packet."""
+        return MineralPacket(
+            id=data["id"],
+            owner_id=data["owner_id"],
+            x=data["x"],
+            y=data["y"],
+            target_planet_id=data["target_planet_id"],
+            warp=data.get("warp", 5),
+            ironium=data.get("ironium", 0),
+            boranium=data.get("boranium", 0),
+            germanium=data.get("germanium", 0),
+        )
+
+    def wormhole_to_dict(self, hole: Wormhole) -> Dict[str, Any]:
+        """Convert a wormhole mouth to a dictionary."""
+        return {
+            "id": hole.id,
+            "partner_id": hole.partner_id,
+            "x": hole.x,
+            "y": hole.y,
+            "stability": hole.stability,
+        }
+
+    def dict_to_wormhole(self, data: Dict[str, Any]) -> Wormhole:
+        """Convert a dictionary to a wormhole mouth."""
+        return Wormhole(
+            id=data["id"],
+            partner_id=data["partner_id"],
+            x=data["x"],
+            y=data["y"],
+            stability=data.get("stability", "stable"),
+        )
+
+    def trader_to_dict(self, trader: MysteryTrader) -> Dict[str, Any]:
+        """Convert the Mystery Trader to a dictionary."""
+        return {
+            "x": trader.x,
+            "y": trader.y,
+            "destination_x": trader.destination_x,
+            "destination_y": trader.destination_y,
+        }
+
+    def dict_to_trader(self, data: Dict[str, Any]) -> MysteryTrader:
+        """Convert a dictionary to the Mystery Trader."""
+        return MysteryTrader(
+            x=data["x"],
+            y=data["y"],
+            destination_x=data["destination_x"],
+            destination_y=data["destination_y"],
+        )
+
+    # --- Victory conditions & scores (M8) ---
+
+    def victory_to_dict(self, conditions: VictoryConditions) -> Dict[str, Any]:
+        """Convert victory conditions to a dictionary."""
+        return {
+            "planet_fraction": conditions.planet_fraction,
+            "planet_fraction_enabled": conditions.planet_fraction_enabled,
+            "tech_level": conditions.tech_level,
+            "tech_fields": conditions.tech_fields,
+            "tech_enabled": conditions.tech_enabled,
+            "score": conditions.score,
+            "score_enabled": conditions.score_enabled,
+            "exceed_second_fraction": conditions.exceed_second_fraction,
+            "exceed_second_enabled": conditions.exceed_second_enabled,
+            "capital_ships": conditions.capital_ships,
+            "capital_ships_enabled": conditions.capital_ships_enabled,
+            "conditions_needed": conditions.conditions_needed,
+            "min_turns": conditions.min_turns,
+        }
+
+    def dict_to_victory(self, data: Dict[str, Any]) -> VictoryConditions:
+        """Convert a dictionary to victory conditions (old saves get the
+        pre-M8 rule: own 60% of the planets)."""
+        defaults = VictoryConditions()
+        if not data:
+            return defaults
+        return VictoryConditions(
+            planet_fraction=data.get("planet_fraction", defaults.planet_fraction),
+            planet_fraction_enabled=data.get(
+                "planet_fraction_enabled", defaults.planet_fraction_enabled
+            ),
+            tech_level=data.get("tech_level", defaults.tech_level),
+            tech_fields=data.get("tech_fields", defaults.tech_fields),
+            tech_enabled=data.get("tech_enabled", defaults.tech_enabled),
+            score=data.get("score", defaults.score),
+            score_enabled=data.get("score_enabled", defaults.score_enabled),
+            exceed_second_fraction=data.get(
+                "exceed_second_fraction", defaults.exceed_second_fraction
+            ),
+            exceed_second_enabled=data.get(
+                "exceed_second_enabled", defaults.exceed_second_enabled
+            ),
+            capital_ships=data.get("capital_ships", defaults.capital_ships),
+            capital_ships_enabled=data.get(
+                "capital_ships_enabled", defaults.capital_ships_enabled
+            ),
+            conditions_needed=data.get(
+                "conditions_needed", defaults.conditions_needed
+            ),
+            min_turns=data.get("min_turns", defaults.min_turns),
+        )
+
+    def score_snapshot_to_dict(self, snapshot: ScoreSnapshot) -> Dict[str, Any]:
+        """Convert one turn's score row to a dictionary."""
+        return {
+            "turn": snapshot.turn,
+            "entries": [
+                {
+                    "player_id": e.player_id,
+                    "score": e.score,
+                    "planets": e.planets,
+                    "population": e.population,
+                    "resources": e.resources,
+                    "tech_levels": e.tech_levels,
+                    "starbases": e.starbases,
+                    "capital_ships": e.capital_ships,
+                }
+                for e in snapshot.entries
+            ],
+        }
+
+    def dict_to_score_snapshot(self, data: Dict[str, Any]) -> ScoreSnapshot:
+        """Convert a dictionary to one turn's score row."""
+        return ScoreSnapshot(
+            turn=data["turn"],
+            entries=[
+                ScoreEntry(
+                    player_id=e["player_id"],
+                    score=e.get("score", 0),
+                    planets=e.get("planets", 0),
+                    population=e.get("population", 0),
+                    resources=e.get("resources", 0),
+                    tech_levels=e.get("tech_levels", 0),
+                    starbases=e.get("starbases", 0),
+                    capital_ships=e.get("capital_ships", 0),
+                )
+                for e in data.get("entries", [])
+            ],
+        )
+
     # --- Game State ---
 
     def game_to_dict(self, game: GameState) -> Dict[str, Any]:
@@ -726,10 +891,21 @@ class Serializer:
                 for k, v in game.ship_designs.items()
             },
             "minefields": [self.minefield_to_dict(m) for m in game.minefields],
+            "packets": [self.packet_to_dict(p) for p in game.packets],
+            "wormholes": [self.wormhole_to_dict(w) for w in game.wormholes],
+            "trader": (
+                self.trader_to_dict(game.trader) if game.trader else None
+            ),
+            "victory_conditions": self.victory_to_dict(game.victory_conditions),
+            "score_history": [
+                self.score_snapshot_to_dict(s) for s in game.score_history
+            ],
             "next_fleet_id": game.next_fleet_id,
             "next_ship_id": game.next_ship_id,
             "next_design_id": game.next_design_id,
             "next_minefield_id": game.next_minefield_id,
+            "next_packet_id": game.next_packet_id,
+            "next_wormhole_id": game.next_wormhole_id,
             "seed": game.seed,
             "rng_state": self._rng_state_to_json(game.rng),
             "status": game.status,
@@ -752,6 +928,30 @@ class Serializer:
             minefields=[
                 self.dict_to_minefield(m) for m in data.get("minefields", [])
             ],
+            packets=[self.dict_to_packet(p) for p in data.get("packets", [])],
+            wormholes=[
+                self.dict_to_wormhole(w) for w in data.get("wormholes", [])
+            ],
+            trader=(
+                self.dict_to_trader(data["trader"])
+                if data.get("trader")
+                else None
+            ),
+            victory_conditions=self.dict_to_victory(
+                data.get("victory_conditions", {})
+            ),
+            score_history=[
+                self.dict_to_score_snapshot(s)
+                for s in data.get("score_history", [])
+            ],
+            next_packet_id=data.get(
+                "next_packet_id",
+                max((p["id"] for p in data.get("packets", [])), default=0) + 1,
+            ),
+            next_wormhole_id=data.get(
+                "next_wormhole_id",
+                max((w["id"] for w in data.get("wormholes", [])), default=0) + 1,
+            ),
             next_fleet_id=data.get("next_fleet_id", 1),
             next_ship_id=data.get("next_ship_id", 1),
             next_design_id=data.get(
@@ -872,6 +1072,15 @@ class Serializer:
                 "fleet_id": order.fleet_id,
                 "active": order.active,
             }
+        elif isinstance(order, SendPacketOrder):
+            return {
+                "type": "send_packet",
+                "planet_id": order.planet_id,
+                "target_planet_id": order.target_planet_id,
+                "ironium": order.ironium,
+                "boranium": order.boranium,
+                "germanium": order.germanium,
+            }
         elif isinstance(order, ScrapFleetOrder):
             return {
                 "type": "scrap",
@@ -986,6 +1195,14 @@ class Serializer:
                 fleet_id=data["fleet_id"],
                 active=data.get("active", True),
             )
+        elif order_type == "send_packet":
+            return SendPacketOrder(
+                planet_id=data["planet_id"],
+                target_planet_id=data["target_planet_id"],
+                ironium=data.get("ironium", 0),
+                boranium=data.get("boranium", 0),
+                germanium=data.get("germanium", 0),
+            )
         elif order_type == "scrap":
             return ScrapFleetOrder(
                 fleet_id=data["fleet_id"],
@@ -1070,6 +1287,7 @@ class Serializer:
         """
         from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
+        from ..engine import rules
         from ..engine.minefields import mine_rules, minefield_radius
         from ..engine.planetary import defense_coverage
         from ..engine.research import cost_for_level, field_cost_multiplier
@@ -1295,6 +1513,60 @@ class Serializer:
                     "safe_warp": mine_rules(m.kind)["safe_warp"],
                 }
                 for m in scan_result.visible_minefields
+            ],
+            # Mineral packets: own ones always, others once a scanner
+            # reaches them (they are big, hot and hard to miss)
+            "packets": [
+                self.packet_to_dict(p)
+                for p in game.packets
+                if p.owner_id == player_id
+                or any(
+                    p.distance_to(f.x, f.y)
+                    <= f.get_scanner_range(game.ship_designs)
+                    for f in my_fleets
+                )
+                or any(
+                    p.distance_to(pl.x, pl.y) <= rules.PLANET_SCANNER_RANGE
+                    for pl in my_planets
+                )
+            ],
+            # Wormhole mouths the player has a scanner on
+            "wormholes": [
+                self.wormhole_to_dict(w)
+                for w in game.wormholes
+                if any(
+                    w.distance_to(f.x, f.y)
+                    <= f.get_scanner_range(game.ship_designs)
+                    for f in my_fleets
+                )
+                or any(
+                    w.distance_to(pl.x, pl.y) <= rules.PLANET_SCANNER_RANGE
+                    for pl in my_planets
+                )
+            ],
+            # The Mystery Trader, once someone can see it
+            "trader": (
+                self.trader_to_dict(game.trader)
+                if game.trader is not None
+                and (
+                    any(
+                        game.trader.distance_to(f.x, f.y)
+                        <= f.get_scanner_range(game.ship_designs)
+                        for f in my_fleets
+                    )
+                    or any(
+                        game.trader.distance_to(pl.x, pl.y)
+                        <= rules.PLANET_SCANNER_RANGE
+                        for pl in my_planets
+                    )
+                )
+                else None
+            ),
+            # The game's win conditions and the public score graph — both
+            # deliberately open information for every player
+            "victory_conditions": self.victory_to_dict(game.victory_conditions),
+            "score_history": [
+                self.score_snapshot_to_dict(s) for s in game.score_history
             ],
             # Full structured logs of this turn's battles the player fought
             # in (participation = owning a token; battle-scan already

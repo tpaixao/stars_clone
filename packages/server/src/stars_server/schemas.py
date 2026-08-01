@@ -22,6 +22,7 @@ class ProductionItemModel(BaseModel):
         "ship",
         "stargate",
         "starbase",
+        "mass_driver",
         "terraform_gravity",
         "terraform_temperature",
         "terraform_radiation",
@@ -60,6 +61,7 @@ class PlanetView(BaseModel):
     factories: int = 0
     defenses: int = 0
     has_stargate: bool = False
+    has_mass_driver: bool = False
     surface_ironium: int = 0
     surface_boranium: int = 0
     surface_germanium: int = 0
@@ -284,6 +286,75 @@ class ComponentView(BaseModel):
     available: bool
 
 
+class PacketView(BaseModel):
+    """A mineral packet in flight."""
+
+    id: int
+    owner_id: int
+    x: float
+    y: float
+    target_planet_id: int
+    warp: int
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+
+
+class WormholeView(BaseModel):
+    """One mouth of a wormhole pair."""
+
+    id: int
+    partner_id: int
+    x: float
+    y: float
+    stability: Literal["stable", "unstable"] = "stable"
+
+
+class TraderView(BaseModel):
+    """The Mystery Trader's position and heading."""
+
+    x: float
+    y: float
+    destination_x: float
+    destination_y: float
+
+
+class VictoryConditionsView(BaseModel):
+    """The win conditions a game plays by (public to every player)."""
+
+    planet_fraction: float = 0.60
+    planet_fraction_enabled: bool = True
+    tech_level: int = 22
+    tech_fields: int = 4
+    tech_enabled: bool = False
+    score: int = 11_000
+    score_enabled: bool = False
+    exceed_second_fraction: float = 0.20
+    exceed_second_enabled: bool = False
+    capital_ships: int = 100
+    capital_ships_enabled: bool = False
+    conditions_needed: int = 1
+    min_turns: int = 30
+
+
+class ScoreEntryView(BaseModel):
+    player_id: int
+    score: int = 0
+    planets: int = 0
+    population: int = 0
+    resources: int = 0
+    tech_levels: int = 0
+    starbases: int = 0
+    capital_ships: int = 0
+
+
+class ScoreSnapshotView(BaseModel):
+    """One turn of the public score graph."""
+
+    turn: int
+    entries: List[ScoreEntryView] = []
+
+
 class BattleTokenView(BaseModel):
     """One design-token of a battle (see the engine's BattleTokenRecord)."""
 
@@ -420,6 +491,17 @@ class LayMinesOrderIn(BaseModel):
     active: bool = True
 
 
+class SendPacketOrderIn(BaseModel):
+    """Hurl surface minerals from a mass-driver planet at another planet."""
+
+    type: Literal["send_packet"]
+    planet_id: int
+    target_planet_id: int
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+
+
 class RemoteMineOrderIn(BaseModel):
     """Toggle robot mining of the uninhabited planet the fleet orbits."""
 
@@ -515,6 +597,7 @@ OrderIn = Annotated[
         FleetTransferOrderIn,
         LayMinesOrderIn,
         RemoteMineOrderIn,
+        SendPacketOrderIn,
         ScrapOrderIn,
         DetonateMinefieldsOrderIn,
         GateJumpOrderIn,
@@ -553,6 +636,8 @@ class CreateGameRequest(BaseModel):
     galaxy_size: Literal["small", "medium", "large"] = "medium"
     seed: Optional[int] = None
     players: List[PlayerSlotIn]
+    # Omit for the classic rule: own 60% of the planets
+    victory_conditions: Optional[VictoryConditionsView] = None
 
 
 class CreateGameResponse(BaseModel):
@@ -642,6 +727,11 @@ class PlayerViewResponse(BaseModel):
     scanned_fleets: List[FleetView]
     known_planets: List[PlanetView] = []
     minefields: List[MinefieldView] = []
+    packets: List[PacketView] = []
+    wormholes: List[WormholeView] = []
+    trader: Optional[TraderView] = None
+    victory_conditions: VictoryConditionsView = VictoryConditionsView()
+    score_history: List[ScoreSnapshotView] = []
     battles: List[BattleView] = []
     events: List[EventView]
     order_results: Optional[List[OrderResultView]] = None

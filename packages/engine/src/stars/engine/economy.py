@@ -167,6 +167,8 @@ def item_unit_cost(
         return rules.DEFENSE_COST
     if item_type == "stargate":
         return rules.STARGATE_COST
+    if item_type == "mass_driver":
+        return rules.MASS_DRIVER_COST
     if item_type in TERRAFORM_ITEM_AXES:
         res, ir, bo, ge = rules.TERRAFORM_COST
         owner = game.get_player(planet.owner_id) if planet and planet.owner_id else None
@@ -384,6 +386,19 @@ def _complete_unit(
                 turn=game.turn,
                 kind="stargate_built",
                 text=f"{planet.name} has built a stargate.",
+                player_id=planet.owner_id,
+                x=planet.x,
+                y=planet.y,
+            )
+        )
+        return
+    if item_type == "mass_driver":
+        planet.has_mass_driver = True
+        game.events.append(
+            GameEvent(
+                turn=game.turn,
+                kind="mass_driver_built",
+                text=f"{planet.name} has built a mass driver.",
                 player_id=planet.owner_id,
                 x=planet.x,
                 y=planet.y,

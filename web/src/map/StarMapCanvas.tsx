@@ -119,6 +119,37 @@ export function StarMapCanvas() {
       }
     }
 
+    // Wormhole mouths: a violet ring, dashed when the mouth wanders
+    for (const hole of view.wormholes ?? []) {
+      const [sx, sy] = worldToScreen(t, hole.x, hole.y);
+      ctx.save();
+      ctx.strokeStyle = "#c77dff";
+      ctx.lineWidth = 1.5;
+      if (hole.stability === "unstable") ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Mineral packets in flight: a small square, red when it is not ours
+    for (const packet of view.packets ?? []) {
+      const [sx, sy] = worldToScreen(t, packet.x, packet.y);
+      ctx.fillStyle =
+        packet.owner_id === view.player_id ? "#ffd166" : "#ff6b6b";
+      ctx.fillRect(sx - 2.5, sy - 2.5, 5, 5);
+    }
+
+    // The Mystery Trader, if anyone can see it
+    if (view.trader) {
+      const [sx, sy] = worldToScreen(t, view.trader.x, view.trader.y);
+      ctx.fillStyle = "#06d6a0";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("?", sx, sy + 4);
+      ctx.textAlign = "left";
+    }
+
     // Planets: known (faint), scanned, own
     for (const p of view.known_planets ?? []) drawPlanet(ctx, t, p, COLORS.known);
     for (const p of view.scanned_planets) {

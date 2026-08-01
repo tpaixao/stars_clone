@@ -14,6 +14,9 @@ packages/engine/src/stars/    stars-engine: pure-stdlib dataclasses, no deps
   engine/        turn.py (9-phase TurnProcessor), economy.py, combat.py,
                  planetary.py (defenses/bombing/invasion),
                  mining.py (remote mining, scrapping),
+                 packets.py (mass drivers), wormholes.py,
+                 events.py (random events + Mystery Trader),
+                 scoring.py (public score + victory conditions),
                  minefields.py (kinds/laying/sweeping/decay/strikes),
                  research.py, habitability.py, scanner.py (fog of war),
                  shipyard.py (hull/component catalogs, compile_design,
@@ -173,7 +176,7 @@ cd web && npm run gen:api
   (to −45, ≥1 click = at least −1) and colonists die faster the worse it is.
 - `engine/racewizard.py` prices deviations from the default template against
   `POINT_BUDGET`; only implemented traits are selectable (PRTs: JOAT,
-  SD = Space Demolition; LRTs: IFE = −15% fuel + starting propulsion 1,
+  SD = Space Demolition, PP = Packet Physics; LRTs: IFE = −15% fuel + starting propulsion 1,
   TT = Total Terraforming). Trait behaviors land with their host features —
   keep `PRTS`/`LRTS` in sync as milestones add them.
 - Race documents ride `POST /api/games` player slots and `/join`;
@@ -204,6 +207,42 @@ cd web && npm run gen:api
   fleets heal `REPAIR_RATE_SPACE/PLANET/DOCK` of design armor per turn;
   starbases heal themselves at `REPAIR_RATE_STARBASE`. Moving fleets don't
   repair.
+
+## Endgame & exotics (M8, implemented)
+
+- **Configurable victory** (`models/victory.py`, `engine/scoring.py`):
+  a game carries a `VictoryConditions` table — planet share, tech level in
+  N fields, score, exceed-second-place, capital ships — plus
+  `conditions_needed` and a `min_turns` grace period. Defaults reproduce
+  the pre-M8 rule (own 60% of planets), except that threshold wins now
+  wait out `min_turns`; **being the last survivor always wins, grace
+  period or not**. Set at creation via `POST /api/games`.
+  `combat.check_victory` is gone — `scoring.check_victory` replaces it.
+- **Public scoring**: every player's score, and its components, is
+  computed each turn into `GameState.score_history` and shipped to
+  *everyone* in the view. That openness is what makes the
+  exceed-second-place condition playable, and it drives the web score
+  graph. Weights live in `rules.SCORE_WEIGHTS`.
+- **Mass drivers & packets** (`engine/packets.py`): the `mass_driver`
+  production item lets a planet hurl surface minerals at another world at
+  `MASS_DRIVER_WARP`. A target whose own driver matches the speed (and
+  whose owner is friendly) **catches** the load intact; otherwise the
+  packet cracks the planet — colonists die and defenses shatter in
+  proportion to mass × unmatched speed, and only
+  `PACKET_IMPACT_RECOVERY` is salvaged. Uninhabited worlds just collect
+  the debris. The **PP** trait throws `PP_DRIVER_BONUS_WARP` faster than
+  anyone without it can catch.
+- **Wormholes** (`engine/wormholes.py`): unowned linked pairs generated
+  with the map. A fleet that *moves* onto a mouth is flung out of its
+  partner and loses its route. Mouths are kept
+  `WORMHOLE_MIN_PLANET_DISTANCE` clear of every planet — a mouth in orbit
+  would swallow every fleet that ever arrived there — and unstable ones
+  drift, refusing any step that would break that clearance.
+- **Random events & the Mystery Trader** (`engine/events.py`): comet
+  strikes (enrich the crust, kill colonists) and mineral discoveries roll
+  each turn; a trader wanders the map and trades a tech level in the
+  buyer's *weakest* field for `TRADER_PRICE` kT. All of it runs off
+  `game.rng`, so replays stay identical.
 
 ## Logistics & intel (M7, implemented)
 

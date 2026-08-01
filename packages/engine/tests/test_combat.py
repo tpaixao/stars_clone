@@ -3,12 +3,9 @@
 import pytest
 
 from stars.engine import rules, shipyard
-from stars.engine.combat import (
-    _torpedo_accuracy,
-    check_victory,
-    process_combat,
-)
+from stars.engine.combat import _torpedo_accuracy, process_combat
 from stars.engine.planetary import defense_coverage, process_bombing
+from stars.engine.scoring import check_victory
 from stars.engine.game import create_new_game
 from stars.engine.turn import TurnProcessor
 from stars.models.fleet import Fleet, Ship
@@ -367,6 +364,9 @@ class TestVictory:
 
     def test_planet_fraction_win(self):
         game, alice, bob = make_game()
+        # M8: threshold wins wait out the min_turns grace period (an
+        # elimination win does not — see test_elimination_and_win).
+        game.turn = game.victory_conditions.min_turns
         planets = game.galaxy.planets
         for planet in planets[: int(len(planets) * 0.7)]:
             if planet.owner_id is None:

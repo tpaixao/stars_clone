@@ -11,8 +11,12 @@ from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, Ship, ShipDesign
 from ..models.minefield import Minefield
+from ..models.packet import MineralPacket
 from ..models.player import Player, Race
-from . import racewizard, shipyard
+from ..models.trader import MysteryTrader
+from ..models.victory import ScoreSnapshot, VictoryConditions
+from ..models.wormhole import Wormhole
+from . import racewizard, rules, shipyard
 from .generator import GalaxyGenerator
 
 
@@ -26,10 +30,18 @@ class GameState:
     fleets: List[Fleet]
     ship_designs: Dict[int, ShipDesign] = field(default_factory=dict)
     minefields: List[Minefield] = field(default_factory=list)
+    # Mineral packets in flight between planets (M8)
+    packets: List[MineralPacket] = field(default_factory=list)
+    # Unowned wormhole pairs scattered through the galaxy (M8)
+    wormholes: List[Wormhole] = field(default_factory=list)
+    # The Mystery Trader, while one is abroad (M8)
+    trader: Optional[MysteryTrader] = None
     next_fleet_id: int = 1
     next_ship_id: int = 1
     next_design_id: int = 1
     next_minefield_id: int = 1
+    next_packet_id: int = 1
+    next_wormhole_id: int = 1
     # Seeded RNG: ALL randomness during turn processing must come from here
     # so that same seed + same orders => identical game (replay/determinism).
     seed: int = 0
@@ -42,6 +54,12 @@ class GameState:
     # Structured battle logs from the most recent turn processing (cleared
     # alongside events at the start of each turn)
     battles: List[BattleRecord] = field(default_factory=list)
+    # Which win conditions this game plays by (defaults = the pre-M8 rule)
+    victory_conditions: VictoryConditions = field(
+        default_factory=VictoryConditions
+    )
+    # Public score graph: one row per processed turn, visible to everyone
+    score_history: List[ScoreSnapshot] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.rng is None:
@@ -118,12 +136,25 @@ class GameState:
         self.next_minefield_id += 1
         return mid
 
+    def allocate_packet_id(self) -> int:
+        """Get the next available mineral-packet ID."""
+        pid = self.next_packet_id
+        self.next_packet_id += 1
+        return pid
+
+    def allocate_wormhole_id(self) -> int:
+        """Get the next available wormhole ID."""
+        wid = self.next_wormhole_id
+        self.next_wormhole_id += 1
+        return wid
+
 
 def create_new_game(
     player_names: List[str],
     galaxy_size: str = "medium",
     seed: Optional[int] = None,
     races: Optional[List[Optional[Race]]] = None,
+    victory_conditions: Optional[VictoryConditions] = None,
 ) -> GameState:
     """Create a new game with the given players.
 
@@ -133,6 +164,8 @@ def create_new_game(
         seed: Random seed for reproducibility
         races: Optional custom race per player (None entries = default race).
             Callers are responsible for validating via racewizard first.
+        victory_conditions: Which win conditions this game plays by
+            (None = the default table: own 60% of the planets).
     """
     # Size presets
     sizes = {
@@ -201,7 +234,7 @@ def create_new_game(
                 hw.starbase = Ship(id=ship_id, design_id=starter_base.id)
                 ship_id += 1
 
-    return GameState(
+    game = GameState(
         turn=1,
         galaxy=galaxy,
         players=players,
@@ -212,4 +245,13 @@ def create_new_game(
         next_design_id=starter_base.id + 1,
         seed=seed,
         rng=random.Random(seed),
+        victory_conditions=victory_conditions or VictoryConditions(),
     )
+    # Wormhole pairs are part of the map, so they come from the same seed.
+    # (Imported here: wormholes.py needs GameState, which is defined above.)
+    from . import wormholes
+
+    wormholes.generate_wormholes(
+        game, rules.WORMHOLE_PAIRS.get(galaxy_size, 2)
+    )
+    return game

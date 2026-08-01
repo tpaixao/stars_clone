@@ -1,9 +1,77 @@
 // Planet detail + production queue editor.
 // Edits stage a whole-queue SetProduction order.
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { PlanetView, ProductionItem } from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
+
+// A packet lands intact only if the target's own driver is rated as fast;
+// otherwise it cracks the planet open. Mirrors rules.PACKET_MIN_MASS.
+const PACKET_MIN_MASS = 10;
+
+function PacketLauncher({ planet }: { planet: PlanetView }) {
+  const { view, stagedOrders } = useGameState();
+  const dispatch = useGameDispatch();
+  const [targetId, setTargetId] = useState<number | null>(null);
+  const [amount, setAmount] = useState(100);
+
+  if (!view) return null;
+  const targets = [...view.my_planets, ...view.scanned_planets].filter(
+    (p) => p.id !== planet.id,
+  );
+  if (targets.length === 0) return null;
+  const target = targetId ?? targets[0].id;
+  const staged = stagedOrders.find(
+    (o) => o.type === "send_packet" && o.planet_id === planet.id,
+  );
+  const available = planet.surface_ironium ?? 0;
+
+  return (
+    <>
+      <h4>Mass driver</h4>
+      <div className="button-row wrap">
+        <select
+          value={target}
+          onChange={(e) => setTargetId(Number(e.target.value))}
+        >
+          {targets.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+              {p.has_mass_driver ? " (has driver)" : ""}
+            </option>
+          ))}
+        </select>
+        <input
+          type="number"
+          min={PACKET_MIN_MASS}
+          step={10}
+          value={amount}
+          onChange={(e) => setAmount(Number(e.target.value))}
+          title="kT of ironium to throw"
+        />
+        <button
+          disabled={amount < PACKET_MIN_MASS || amount > available}
+          onClick={() =>
+            dispatch({
+              type: "stage_send_packet",
+              planetId: planet.id,
+              targetPlanetId: target,
+              ironium: amount,
+              boranium: 0,
+              germanium: 0,
+            })
+          }
+        >
+          {staged ? "✓ Packet staged" : "Throw packet"}
+        </button>
+      </div>
+      <p className="muted">
+        A target without a driver of matching speed takes the packet as a
+        meteor strike. {available} kT ironium on the surface.
+      </p>
+    </>
+  );
+}
 
 export function PlanetPanel({ planet }: { planet: PlanetView }) {
   const { view, stagedOrders } = useGameState();
@@ -151,6 +219,7 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                   {planet.mines} mines · {planet.factories} factories ·{" "}
                   {planet.defenses} defenses
                   {planet.has_stargate && " · stargate"}
+                  {planet.has_mass_driver && " · mass driver"}
                 </td>
               </tr>
               {(planet.defenses ?? 0) > 0 && (
@@ -223,6 +292,18 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
                 <button onClick={() => addItem("stargate")}>+ Stargate</button>
               )}
           </div>
+          {!planet.has_mass_driver &&
+            !queue.some((q) => q.item_type === "mass_driver") && (
+              <div className="button-row">
+                <button
+                  title="Throws mineral packets at other planets — and catches theirs"
+                  onClick={() => addItem("mass_driver")}
+                >
+                  + Mass driver
+                </button>
+              </div>
+            )}
+          {planet.has_mass_driver && <PacketLauncher planet={planet} />}
           {terraformAxes.length > 0 && (
             <div className="button-row wrap">
               {terraformAxes.map((axis) => (

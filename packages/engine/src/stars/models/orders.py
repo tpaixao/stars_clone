@@ -117,6 +117,18 @@ class RemoteMineOrder:
 
 
 @dataclass
+class SendPacketOrder:
+    """Hurl surface minerals from an owned mass-driver planet at another."""
+
+    type: str = "send_packet"
+    planet_id: int = 0
+    target_planet_id: int = 0
+    ironium: int = 0
+    boranium: int = 0
+    germanium: int = 0
+
+
+@dataclass
 class ScrapFleetOrder:
     """Scrap a fleet in orbit of an owned planet, recovering minerals."""
 
@@ -238,6 +250,7 @@ Order = Union[
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     RemoteMineOrder,
+    SendPacketOrder,
     ScrapFleetOrder,
     DetonateMinefieldsOrder,
     GateJumpOrder,

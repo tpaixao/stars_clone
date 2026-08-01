@@ -12,6 +12,7 @@ ITEM_TYPES = (
     "ship",
     "stargate",
     "starbase",
+    "mass_driver",
     "terraform_gravity",
     "terraform_temperature",
     "terraform_radiation",

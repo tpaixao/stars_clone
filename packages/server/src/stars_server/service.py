@@ -62,6 +62,7 @@ class GameService:
         galaxy_size: str,
         players: List[Dict[str, Any]],
         seed: Optional[int] = None,
+        victory_conditions: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Create a game. The creator claims the first human slot.
 
@@ -89,6 +90,11 @@ class GameService:
             galaxy_size=galaxy_size,
             seed=seed,
             races=races,
+            victory_conditions=(
+                self._serializer.dict_to_victory(victory_conditions)
+                if victory_conditions
+                else None
+            ),
         )
 
         creator_token = secrets.token_urlsafe(16)

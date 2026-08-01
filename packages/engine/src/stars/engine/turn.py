@@ -16,6 +16,7 @@ from ..models.orders import (
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     RemoteMineOrder,
+    SendPacketOrder,
     ScrapFleetOrder,
     DetonateMinefieldsOrder,
     GateJumpOrder,
@@ -35,12 +36,16 @@ from ..models.production import ITEM_TYPES, TERRAFORM_ITEM_AXES
 from . import (
     combat,
     economy,
+    events as galactic_events,
     minefields,
     mining,
+    packets,
     planetary,
     research,
     rules,
+    scoring,
     shipyard,
+    wormholes,
 )
 from .game import GameState
 from .habitability import habitability
@@ -92,6 +97,10 @@ class TurnProcessor:
                 self._exec_remote_mine,
             ),
             ScrapFleetOrder: (self.validate_scrap_order, self._exec_scrap),
+            SendPacketOrder: (
+                self.validate_send_packet_order,
+                self._exec_send_packet,
+            ),
             DetonateMinefieldsOrder: (
                 self.validate_detonate_order,
                 self._exec_detonate,
@@ -320,6 +329,51 @@ class TurnProcessor:
         planet = self.game.galaxy.get_planet(order.planet_id)
         return mining.scrap_fleet(self.game, fleet, planet)
 
+    def validate_send_packet_order(
+        self, order: SendPacketOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a mineral-packet launch."""
+        source = self.game.galaxy.get_planet(order.planet_id)
+        if source is None:
+            return f"Planet {order.planet_id} not found"
+        if source.owner_id != player_id:
+            return f"{source.name} is not owned by player"
+        if not source.has_mass_driver:
+            return f"{source.name} has no mass driver"
+        target = self.game.galaxy.get_planet(order.target_planet_id)
+        if target is None:
+            return f"Planet {order.target_planet_id} not found"
+        if target.id == source.id:
+            return "A packet needs a different target planet"
+        for amount, stock, label in (
+            (order.ironium, source.surface_ironium, "ironium"),
+            (order.boranium, source.surface_boranium, "boranium"),
+            (order.germanium, source.surface_germanium, "germanium"),
+        ):
+            if amount < 0:
+                return f"Cannot send a negative amount of {label}"
+            if amount > stock:
+                return f"Not enough {label} on {source.name}"
+        if (
+            order.ironium + order.boranium + order.germanium
+            < rules.PACKET_MIN_MASS
+        ):
+            return f"A packet must carry at least {rules.PACKET_MIN_MASS} kT"
+        return None
+
+    def _exec_send_packet(self, order: SendPacketOrder, player_id: int) -> str:
+        source = self.game.galaxy.get_planet(order.planet_id)
+        target = self.game.galaxy.get_planet(order.target_planet_id)
+        packets.launch_packet(
+            self.game,
+            source,
+            target,
+            order.ironium,
+            order.boranium,
+            order.germanium,
+        )
+        return f"Packet launched from {source.name} at {target.name}"
+
     def validate_detonate_order(
         self, order: DetonateMinefieldsOrder, player_id: int
     ) -> Optional[str]:
@@ -499,6 +553,11 @@ class TurnProcessor:
                     return "Tech requirements not met for stargate"
                 if planet.has_stargate:
                     return f"{planet.name} already has a stargate"
+            if item.item_type == "mass_driver":
+                if not shipyard.meets_tech(player, rules.MASS_DRIVER_TECH):
+                    return "Tech requirements not met for mass driver"
+                if planet.has_mass_driver:
+                    return f"{planet.name} already has a mass driver"
             if item.item_type in TERRAFORM_ITEM_AXES:
                 axis = TERRAFORM_ITEM_AXES[item.item_type]
                 if economy.terraform_limit(player, axis) <= 0:
@@ -1196,8 +1255,9 @@ class TurnProcessor:
         3. Combat where hostile fleets share a location (starbases join)
         4. Bombardment of undefended enemy planets (blocked by a starbase)
         5. Economy: mining -> research funding -> production
-        6. Population growth/death
-        7. Victory check (eliminations, win conditions)
+        6. Population growth/death, then random events + Mystery Trader
+        7. Public scoring, then the victory check (eliminations, the
+           game's configured win conditions)
         8. Scanning / fog-of-war update
         9. Turn counter advance
 
@@ -1216,8 +1276,12 @@ class TurnProcessor:
             result = self.process_orders(player_orders)
             results.append(result)
 
-        # 2. Movement (then free refuel at friendly planets, then waypoint tasks)
+        # 2. Movement (then wormhole transits, free refuel at friendly
+        # planets, then waypoint tasks)
         arrivals = self.process_movement()
+        wormholes.process_wormhole_transits(
+            self.game, [f.id for f, *_ in self._move_segments]
+        )
         self.process_refueling()
         self.process_waypoint_tasks(arrivals)
         self.process_repair()
@@ -1233,6 +1297,13 @@ class TurnProcessor:
         # 2c. Remote mining: parked robot miners dig uninhabited worlds
         mining.process_remote_mining(self.game)
 
+        # 2d. Mineral packets fly on and land (before combat, so a packet
+        # strike softens a world in the same turn its escort arrives)
+        packets.process_packets(self.game)
+
+        # 2e. Unstable wormhole mouths wander
+        wormholes.process_wormhole_drift(self.game)
+
         # 3. Combat
         combat.process_combat(self.game)
 
@@ -1242,11 +1313,15 @@ class TurnProcessor:
         # 5. Economy (mining -> research -> production)
         self.process_economy()
 
-        # 6. Population growth
+        # 6. Population growth, then the galaxy's own doings (random
+        # events and the Mystery Trader's wanderings)
         self.process_growth()
+        galactic_events.process_random_events(self.game)
+        galactic_events.process_mystery_trader(self.game)
 
-        # 7. Victory check
-        combat.check_victory(self.game)
+        # 7. Public scores, then the victory check against them
+        snapshot = scoring.record_scores(self.game)
+        scoring.check_victory(self.game, snapshot)
 
         # 8. Scanning
         self.update_scanning()

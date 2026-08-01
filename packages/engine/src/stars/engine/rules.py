@@ -179,6 +179,41 @@ MINE_SWEEP_PER_BEAM = 1.0
 SD_MINE_LAYING_FACTOR = 2.0
 DETONATION_DAMAGE = 300  # armor damage to every fleet inside a blown field
 
+# --- Random events & the Mystery Trader (M8) ---
+COMET_CHANCE = 0.02  # per turn
+COMET_ENRICHMENT_RANGE = (10, 30)  # concentration points added
+COMET_KILL_FRACTION = 0.15
+DISCOVERY_CHANCE = 0.04  # per turn
+DISCOVERY_AMOUNT_RANGE = (100, 500)  # kT found on the surface
+TRADER_FIRST_TURN = 20  # no trader before this
+TRADER_SPAWN_CHANCE = 0.03  # per turn while none is abroad
+TRADER_WARP = 7  # the trader crosses warp² LY per turn
+TRADER_MEET_RADIUS = 1.0
+TRADER_PRICE = 200  # kT of minerals for one tech level
+
+# --- Wormholes (M8) ---
+WORMHOLE_ENTRY_RADIUS = 1.0  # LY within which a moving fleet is swept in
+# Mouths keep this far from every planet, so arriving in orbit never means
+# being swallowed; unstable mouths refuse drift steps that would break it.
+# Comfortably above WORMHOLE_ENTRY_RADIUS, but small enough that a crowded
+# galaxy still has room for a mouth.
+WORMHOLE_MIN_PLANET_DISTANCE = 5.0
+WORMHOLE_DRIFT = 8.0  # LY an unstable mouth wanders per turn
+WORMHOLE_UNSTABLE_CHANCE = 0.4  # share of pairs that wander
+WORMHOLE_PAIRS = {"small": 1, "medium": 2, "large": 4}
+
+# --- Mass drivers & mineral packets (M8) ---
+MASS_DRIVER_COST = (90, 30, 0, 20)  # resources, ironium, boranium, germanium
+MASS_DRIVER_TECH = {"energy": 4}
+MASS_DRIVER_WARP = 5  # packets are thrown (and caught) at this warp
+PP_DRIVER_BONUS_WARP = 2  # Packet Physics builds faster drivers
+PACKET_MIN_MASS = 10  # kT below which a driver will not bother
+# Impact damage scales with cargo mass and the speed the target could not
+# match; only part of the load survives the crater.
+PACKET_IMPACT_KILL_PER_KT_WARP = 20
+PACKET_IMPACT_DEFENSE_PER_KT_WARP = 0.02
+PACKET_IMPACT_RECOVERY = 0.33
+
 # --- Stargates ---
 STARGATE_COST = (100, 20, 0, 40)
 STARBASE_UPGRADE_MIN_FRACTION = 0.1  # resource floor when upgrading in place
@@ -191,5 +226,16 @@ REPAIR_RATE_STARBASE = 0.10  # the starbase itself  # resources, ironium, borani
 STARGATE_RANGE = 150.0  # max LY between two gates for a jump
 STARGATE_TECH = {"propulsion": 4}  # tech required to build a stargate
 
-# --- Victory ---
-VICTORY_PLANET_FRACTION = 0.60  # own this fraction of all planets to win
+# --- Victory & scoring ---
+VICTORY_PLANET_FRACTION = 0.60  # default planet-share condition (M8 makes
+# the whole victory table configurable per game — see models/victory.py)
+SCORE_WEIGHTS = {
+    "planet": 6,
+    "population": 3,  # per SCORE_POPULATION_DIVISOR colonists
+    "resources": 1,
+    "tech_level": 2,
+    "starbase": 3,
+    "capital_ship": 2,
+}
+SCORE_POPULATION_DIVISOR = 10_000
+SCORE_HISTORY_LIMIT = 400  # turns of public score history kept in a save
