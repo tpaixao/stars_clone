@@ -2,8 +2,7 @@
 
 Status as of 2026-08-01: **M0–M8 done** — the roadmap is complete
 (commits `55724bd`, `6dec86a`, `8c2572f`, `380517b`, `64b6247`, `41b65a5`,
-`9fd35d6`, `0f750f3`; M8 hash pinned in a follow-up commit).
-Next: the **Stretch** list.
+`9fd35d6`, `0f750f3`, `3d52e07`). Next: the **Stretch** list.
 
 ## Context
 
