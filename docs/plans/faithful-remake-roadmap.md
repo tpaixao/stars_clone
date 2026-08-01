@@ -1,7 +1,7 @@
 # Faithful Stars! Remake — Completion Roadmap
 
 Status as of 2026-08-01: **M0–M4 done** (commits `55724bd`, `6dec86a`,
-`8c2572f`, `380517b`, and the M4 starbase commit). Next: **M5**.
+`8c2572f`, `380517b`, `64b6247`). Next: **M5**.
 
 ## Context
 
