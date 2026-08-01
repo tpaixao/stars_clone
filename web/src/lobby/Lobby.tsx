@@ -8,8 +8,10 @@ import {
   type GameListEntry,
   type RaceDoc,
   type Session,
+  type VictoryConditions,
 } from "../api/client";
 import { DEFAULT_RACE, RaceWizard } from "./RaceWizard";
+import { DEFAULT_VICTORY, VictorySetup, enabledCount } from "./VictorySetup";
 
 export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
   const [games, setGames] = useState<GameListEntry[]>([]);
@@ -20,8 +22,15 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
   const [size, setSize] = useState("small");
   const [aiCount, setAiCount] = useState(1);
   const [humanCount, setHumanCount] = useState(1);
+  // null = the engine's default table (own 60% of planets)
+  const [victory, setVictory] = useState<VictoryConditions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const victoryBroken =
+    victory !== null &&
+    (enabledCount(victory) === 0 ||
+      victory.conditions_needed > enabledCount(victory));
 
   const refresh = () => {
     api.listGames().then(setGames).catch(() => setGames([]));
@@ -51,6 +60,7 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
         name,
         galaxy_size: size,
         players,
+        victory_conditions: victory,
       });
       onEnter({
         gameId: created.game_id,
@@ -146,9 +156,26 @@ export function Lobby({ onEnter }: { onEnter: (s: Session) => void }) {
             ? "This race is used when you create or join a game."
             : "Playing the default race."}
         </p>
+
+        <div className="button-row">
+          <button
+            onClick={() => setVictory(victory ? null : { ...DEFAULT_VICTORY })}
+          >
+            {victory ? "Use standard victory" : "Victory conditions…"}
+          </button>
+        </div>
+        {victory ? (
+          <VictorySetup conditions={victory} onChange={setVictory} />
+        ) : (
+          <p className="muted">
+            Standard victory: own 60% of the planets, nothing counts before
+            turn {DEFAULT_VICTORY.min_turns}.
+          </p>
+        )}
+
         <button
           className="primary"
-          disabled={busy || humanCount + aiCount < 2}
+          disabled={busy || humanCount + aiCount < 2 || victoryBroken}
           onClick={createGame}
         >
           Create game

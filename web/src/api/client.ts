@@ -111,6 +111,8 @@ export const api = {
     galaxy_size: string;
     seed?: number | null;
     players: { name: string; is_ai: boolean; race?: RaceDoc | null }[];
+    // Omit (or null) for the engine's standard table: own 60% of planets
+    victory_conditions?: VictoryConditions | null;
   }) =>
     request<CreateGameResponse>("/api/games", {
       method: "POST",

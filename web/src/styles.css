@@ -286,3 +286,15 @@ input[type="number"] { width: 90px; }
   display: inline-block; width: 8px; height: 8px; border-radius: 2px;
   margin-right: 6px;
 }
+
+/* --- victory conditions setup (M8) --- */
+.victory-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 3px 0;
+}
+.victory-row label { display: flex; align-items: center; gap: 6px; }
+.victory-row input[type="number"] { width: 70px; }

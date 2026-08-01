@@ -692,3 +692,67 @@ class TestRaces:
         for preset in AI_PRESETS:
             _, errors = racewizard.validate_race(ser.dict_to_race(preset))
             assert errors == [], f"{preset['name']}: {errors}"
+
+
+class TestVictoryConditions:
+    """M8: the win table is chosen at creation and public to every player."""
+
+    def _create(self, client, conditions=None):
+        body = {
+            "name": "Victory Game",
+            "galaxy_size": "small",
+            "seed": 3,
+            "players": [
+                {"name": "Alice", "is_ai": False},
+                {"name": "Bob", "is_ai": True},
+            ],
+        }
+        if conditions is not None:
+            body["victory_conditions"] = conditions
+        resp = client.post("/api/games", json=body)
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    def test_default_table_when_unspecified(self, client):
+        created = self._create(client)
+        view = client.get(
+            f"/api/games/{created['game_id']}/view",
+            headers={"Authorization": f"Bearer {created['token']}"},
+        ).json()
+
+        conditions = view["victory_conditions"]
+        assert conditions["planet_fraction_enabled"] is True
+        assert conditions["planet_fraction"] == 0.60
+        assert conditions["tech_enabled"] is False
+
+    def test_custom_table_survives_creation(self, client):
+        created = self._create(
+            client,
+            {
+                "planet_fraction": 0.75,
+                "planet_fraction_enabled": True,
+                "tech_level": 10,
+                "tech_fields": 2,
+                "tech_enabled": True,
+                "score": 5000,
+                "score_enabled": False,
+                "exceed_second_fraction": 0.3,
+                "exceed_second_enabled": True,
+                "capital_ships": 50,
+                "capital_ships_enabled": False,
+                "conditions_needed": 2,
+                "min_turns": 10,
+            },
+        )
+        view = client.get(
+            f"/api/games/{created['game_id']}/view",
+            headers={"Authorization": f"Bearer {created['token']}"},
+        ).json()
+
+        conditions = view["victory_conditions"]
+        assert conditions["planet_fraction"] == 0.75
+        assert conditions["tech_enabled"] is True
+        assert conditions["tech_level"] == 10
+        assert conditions["exceed_second_enabled"] is True
+        assert conditions["conditions_needed"] == 2
+        assert conditions["min_turns"] == 10
