@@ -1,8 +1,7 @@
 # Faithful Stars! Remake — Completion Roadmap
 
 Status as of 2026-08-01: **M0–M5 done** (commits `55724bd`, `6dec86a`,
-`8c2572f`, `380517b`, `64b6247`; M5 hash pinned in a follow-up commit).
-Next: **M6**.
+`8c2572f`, `380517b`, `64b6247`, `41b65a5`). Next: **M6**.
 
 ## Context
 
