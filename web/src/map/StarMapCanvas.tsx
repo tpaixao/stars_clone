@@ -1,9 +1,13 @@
 // The star map: a single canvas redrawn on demand (no rAF loop).
-// Wheel = zoom toward cursor, drag = pan, click = select / set destination.
+// Input runs on pointer events, so one code path covers mouse, touch and pen:
+// wheel/pinch = zoom, drag = pan, tap = select / set destination,
+// double-tap = zoom in.
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { FleetView, PlanetView } from "../api/client";
+import { useCoarsePointer } from "../mobile/useIsMobile";
 import { useGameDispatch, useGameState } from "../state/gameStore";
+import { MapControls } from "./MapControls";
 import {
   fitGalaxy,
   hitTest,
@@ -12,6 +16,14 @@ import {
   zoomAt,
   type Transform,
 } from "./transform";
+
+/** Tap slop before a press becomes a pan, and the tap radius for hit testing. */
+const DRAG_SLOP_PX = 3;
+const HIT_RADIUS_MOUSE = 10;
+const HIT_RADIUS_TOUCH = 22;
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_SLOP_PX = 30;
+const DOUBLE_TAP_ZOOM = 1.6;
 
 const COLORS = {
   background: "#06080f",
@@ -34,9 +46,18 @@ const COLORS = {
 export function StarMapCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const transformRef = useRef<Transform | null>(null);
+  // Canvas size in CSS pixels. The backing store is this times devicePixelRatio;
+  // every other coordinate in this file stays in CSS pixels.
+  const sizeRef = useRef({ w: 0, h: 0 });
+  // Live pointers by id, so two fingers can be told apart from one.
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const dragRef = useRef<{ sx: number; sy: number; moved: boolean } | null>(null);
+  const pinchRef = useRef<{ dist: number; cx: number; cy: number } | null>(null);
+  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
   const state = useGameState();
   const dispatch = useGameDispatch();
+  const coarse = useCoarsePointer();
+  const hitRadius = coarse ? HIT_RADIUS_TOUCH : HIT_RADIUS_MOUSE;
   const { view, stagedOrders, selection, targetingFleetId, centerOn } = state;
 
   const draw = useCallback(() => {
@@ -45,7 +66,11 @@ export function StarMapCanvas() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const { width: cw, height: ch } = canvas;
+    const { w: cw, h: ch } = sizeRef.current;
+    if (cw === 0 || ch === 0) return;
+    // Draw in CSS pixels; the backing store is DPR-scaled for sharpness.
+    const dpr = canvas.width / cw;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!transformRef.current) {
       transformRef.current = fitGalaxy(view.galaxy.width, view.galaxy.height, cw, ch);
     }
@@ -188,81 +213,82 @@ export function StarMapCanvas() {
     }
   }, [view, stagedOrders, selection]);
 
-  // Resize canvas to container and redraw
-  useEffect(() => {
+  /** Match the backing store to the container, in device pixels. */
+  const resize = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return;
+    const { clientWidth: w, clientHeight: h } = parent;
+    if (w === 0 || h === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    sizeRef.current = { w, h };
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }, []);
+
+  // Size synchronously before the first paint, then track later changes.
+  // The layout pass matters on its own: a ResizeObserver's first callback is
+  // async, so without it the map's opening frame would be canvas-default-sized.
+  useLayoutEffect(() => {
+    resize();
+    const canvas = canvasRef.current;
+    if (!canvas?.parentElement) return;
     const observer = new ResizeObserver(() => {
-      const parent = canvas.parentElement;
-      if (parent) {
-        canvas.width = parent.clientWidth;
-        canvas.height = parent.clientHeight;
-        draw();
-      }
+      resize();
+      draw();
     });
-    observer.observe(canvas.parentElement!);
+    observer.observe(canvas.parentElement);
     return () => observer.disconnect();
-  }, [draw]);
+  }, [draw, resize]);
 
   useEffect(draw, [draw]);
 
   // Center the map when an event is clicked
   useEffect(() => {
     if (!centerOn || !canvasRef.current || !transformRef.current) return;
-    const canvas = canvasRef.current;
+    const { w, h } = sizeRef.current;
     const t = transformRef.current;
     transformRef.current = {
       ...t,
-      ox: canvas.width / 2 - centerOn.x * t.scale,
-      oy: canvas.height / 2 - centerOn.y * t.scale,
+      ox: w / 2 - centerOn.x * t.scale,
+      oy: h / 2 - centerOn.y * t.scale,
     };
     dispatch({ type: "center_done" });
     draw();
   }, [centerOn, dispatch, draw]);
 
+  /** Zoom about a point given in CSS pixels relative to the canvas. */
+  const zoomBy = useCallback(
+    (factor: number, sx?: number, sy?: number) => {
+      if (!transformRef.current) return;
+      const { w, h } = sizeRef.current;
+      transformRef.current = zoomAt(
+        transformRef.current,
+        sx ?? w / 2,
+        sy ?? h / 2,
+        factor,
+      );
+      draw();
+    },
+    [draw],
+  );
+
+  const fitToGalaxy = useCallback(() => {
+    if (!view) return;
+    const { w, h } = sizeRef.current;
+    transformRef.current = fitGalaxy(view.galaxy.width, view.galaxy.height, w, h);
+    draw();
+  }, [draw, view]);
+
   const onWheel = (e: React.WheelEvent) => {
-    if (!transformRef.current) return;
     const rect = canvasRef.current!.getBoundingClientRect();
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    transformRef.current = zoomAt(
-      transformRef.current,
-      e.clientX - rect.left,
-      e.clientY - rect.top,
-      factor,
-    );
-    draw();
+    zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
   };
 
-  const onMouseDown = (e: React.MouseEvent) => {
-    dragRef.current = { sx: e.clientX, sy: e.clientY, moved: false };
-  };
-
-  const onMouseMove = (e: React.MouseEvent) => {
-    const drag = dragRef.current;
-    if (!drag || !transformRef.current) return;
-    const dx = e.clientX - drag.sx;
-    const dy = e.clientY - drag.sy;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-    if (drag.moved) {
-      transformRef.current = {
-        ...transformRef.current,
-        ox: transformRef.current.ox + dx,
-        oy: transformRef.current.oy + dy,
-      };
-      drag.sx = e.clientX;
-      drag.sy = e.clientY;
-      draw();
-    }
-  };
-
-  const onMouseUp = (e: React.MouseEvent) => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag || drag.moved || !view || !transformRef.current) return;
-
-    const rect = canvasRef.current!.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
+  /** A completed tap: select, cycle, or drop a waypoint. Canvas CSS pixels. */
+  const tapAt = (sx: number, sy: number) => {
+    if (!view || !transformRef.current) return;
     const t = transformRef.current;
 
     const allPlanets = [
@@ -273,8 +299,8 @@ export function StarMapCanvas() {
     const allFleets = [...view.my_fleets, ...view.scanned_fleets];
 
     if (targetingFleetId != null) {
-      // Click appends a waypoint; snap to a planet if one is under the cursor
-      const hit = hitTest(t, sx, sy, allPlanets, [], 10);
+      // A tap appends a waypoint; snap to a planet if one is under the pointer
+      const hit = hitTest(t, sx, sy, allPlanets, [], hitRadius);
       let [wx, wy] = screenToWorld(t, sx, sy);
       if (hit) {
         const planet = allPlanets.find((p) => p.id === hit.id)!;
@@ -293,11 +319,11 @@ export function StarMapCanvas() {
       return;
     }
 
-    // All objects under the cursor, planets first. Clicking the same spot
+    // All objects under the pointer, planets first. Tapping the same spot
     // again cycles to the next object (e.g. planet -> fleet in orbit).
     const within = (x: number, y: number) => {
       const [px, py] = worldToScreen(t, x, y);
-      return Math.hypot(px - sx, py - sy) <= 10;
+      return Math.hypot(px - sx, py - sy) <= hitRadius;
     };
     const candidates = [
       ...allPlanets.filter((p) => within(p.x, p.y)).map((p) => ({ kind: "planet" as const, id: p.id })),
@@ -314,19 +340,134 @@ export function StarMapCanvas() {
     dispatch({ type: "select", selection: next });
   };
 
+  /** Midpoint and separation of the two live pointers, in client pixels. */
+  const pinchGeometry = () => {
+    const [a, b] = [...pointersRef.current.values()];
+    return {
+      dist: Math.hypot(a.x - b.x, a.y - b.y),
+      cx: (a.x + b.x) / 2,
+      cy: (a.y + b.y) / 2,
+    };
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    // Mouse: left button only, as before. Touch/pen: any contact.
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2) {
+      // Second finger down: leave tap/pan mode, start pinching.
+      dragRef.current = null;
+      pinchRef.current = pinchGeometry();
+    } else if (pointersRef.current.size === 1) {
+      dragRef.current = { sx: e.clientX, sy: e.clientY, moved: false };
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const pointers = pointersRef.current;
+    if (!pointers.has(e.pointerId) || !transformRef.current) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size >= 2) {
+      const prev = pinchRef.current;
+      const now = pinchGeometry();
+      pinchRef.current = now;
+      if (!prev || prev.dist === 0) return;
+      const rect = canvasRef.current!.getBoundingClientRect();
+      // Zoom about the midpoint, then follow the midpoint so two fingers pan too.
+      let t = zoomAt(
+        transformRef.current,
+        now.cx - rect.left,
+        now.cy - rect.top,
+        now.dist / prev.dist,
+      );
+      t = { ...t, ox: t.ox + (now.cx - prev.cx), oy: t.oy + (now.cy - prev.cy) };
+      transformRef.current = t;
+      draw();
+      return;
+    }
+
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > DRAG_SLOP_PX) drag.moved = true;
+    if (drag.moved) {
+      transformRef.current = {
+        ...transformRef.current,
+        ox: transformRef.current.ox + dx,
+        oy: transformRef.current.oy + dy,
+      };
+      drag.sx = e.clientX;
+      drag.sy = e.clientY;
+      draw();
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const pointers = pointersRef.current;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchRef.current = null;
+    // Lifting one of two fingers must not fire a tap, and the remaining
+    // finger shouldn't jump the map: wait for it to lift too.
+    if (pointers.size > 0) {
+      dragRef.current = null;
+      return;
+    }
+
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || drag.moved || e.type === "pointercancel") return;
+
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+
+    // Double-tap zooms in. Not while targeting — there every tap is a waypoint.
+    const last = lastTapRef.current;
+    const now = Date.now();
+    if (
+      targetingFleetId == null &&
+      last &&
+      now - last.t < DOUBLE_TAP_MS &&
+      Math.hypot(sx - last.x, sy - last.y) < DOUBLE_TAP_SLOP_PX
+    ) {
+      lastTapRef.current = null;
+      zoomBy(DOUBLE_TAP_ZOOM, sx, sy);
+      return;
+    }
+    lastTapRef.current = { t: now, x: sx, y: sy };
+
+    tapAt(sx, sy);
+  };
+
   return (
-    <div className="map-container" style={{ cursor: targetingFleetId != null ? "crosshair" : "grab" }}>
+    <div
+      className="map-container"
+      style={{ cursor: targetingFleetId != null ? "crosshair" : "grab" }}
+    >
       <canvas
         ref={canvasRef}
         onWheel={onWheel}
-        onMouseDown={onMouseDown}
-        onMouseMove={onMouseMove}
-        onMouseUp={onMouseUp}
-        onMouseLeave={() => (dragRef.current = null)}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+      <MapControls
+        onZoomIn={() => zoomBy(1.4)}
+        onZoomOut={() => zoomBy(1 / 1.4)}
+        onFit={fitToGalaxy}
+        targeting={targetingFleetId != null}
+        onDoneTargeting={() => dispatch({ type: "cancel_targeting" })}
       />
       {targetingFleetId != null && (
         <div className="targeting-hint">
-          Click the map to add waypoints (Esc when done)
+          {coarse
+            ? "Tap the map to add waypoints"
+            : "Click the map to add waypoints (Esc when done)"}
         </div>
       )}
     </div>

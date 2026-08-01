@@ -1,6 +1,7 @@
 // Ship Designer: full-screen overlay opened from the TurnBar.
 // Left rail = design list (in-service counts, PENDING badges, delete);
 // main area = hull picker + slot grid + engine-backed stat preview.
+// On a phone there is no room for both, so the two become tabs.
 //
 // Stat/cost/validation preview comes from POST /preview-design (debounced
 // ~300 ms) — the client never re-implements compile math. Creating stages a
@@ -16,6 +17,7 @@ import {
   type PreviewDesignResponse,
   type Session,
 } from "../api/client";
+import { useIsMobile } from "../mobile/useIsMobile";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
 const DESIGN_CAP = 16;
@@ -69,6 +71,8 @@ export function ShipDesigner({
   const [carryNote, setCarryNote] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewDesignResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const isMobile = useIsMobile();
+  const [mobileTab, setMobileTab] = useState<"list" | "form">("form");
 
   const hull = hulls.find((h) => h.id === hullId) ?? null;
 
@@ -192,7 +196,25 @@ export function ShipDesigner({
           <button onClick={onClose}>✕ Close</button>
         </header>
 
+        {isMobile && (
+          <div className="designer-tabs">
+            <button
+              className={mobileTab === "list" ? "active" : ""}
+              onClick={() => setMobileTab("list")}
+            >
+              My designs
+            </button>
+            <button
+              className={mobileTab === "form" ? "active" : ""}
+              onClick={() => setMobileTab("form")}
+            >
+              New design
+            </button>
+          </div>
+        )}
+
         <div className="designer-body">
+          {(!isMobile || mobileTab === "list") && (
           <aside className="design-list">
             <h4>My designs</h4>
             <ul>
@@ -256,7 +278,9 @@ export function ShipDesigner({
               )}
             </ul>
           </aside>
+          )}
 
+          {(!isMobile || mobileTab === "form") && (
           <section className="design-form">
             <div className="button-row">
               <label>
@@ -389,6 +413,7 @@ export function ShipDesigner({
               submit and the turn processes.
             </p>
           </section>
+          )}
         </div>
       </div>
     </div>

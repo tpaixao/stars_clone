@@ -120,7 +120,7 @@ export function ResearchPanel({ view }: { view: PlayerView }) {
             ))}
           </select>
         </label>
-        <label>
+        <label className="research-budget">
           Budget {budget}%
           <input
             type="range"

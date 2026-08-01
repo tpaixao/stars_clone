@@ -37,6 +37,9 @@ packages/bot/src/stars_bot/   bot.py = pure view-dict -> orders-dict function
                               http_runner.py
 web/                          React 19 + TS + Vite (NOT in the uv workspace)
   src/designer/  ShipDesigner.tsx full-screen overlay (opened from TurnBar)
+  src/mobile/    the phone shell: useIsMobile.ts (breakpoint hooks),
+                 BottomSheet.tsx, MobileTabBar.tsx, MobileGameShell.tsx
+  src/mobile.css ALL responsive overrides live here, only here
 ```
 
 ## Commands
@@ -346,6 +349,32 @@ cd web && npm run gen:api
   MessagesPanel renders it round-by-round; a future battle-VCR is pure UI.
   The view also carries a public `players` roster and the viewer's
   resolved `relations`.
+
+## Mobile web client (implemented)
+
+- **Desktop is the baseline and must not shift.** `styles.css` stays
+  desktop-only; every responsive rule lives in `mobile.css` inside
+  `@media (max-width: 820px)` or `@media (pointer: coarse)`. The 820px
+  breakpoint is mirrored in `mobile/useIsMobile.ts` (`useIsMobile`,
+  `useCoarsePointer`) — keep the two in sync.
+- **Phone shell**: `GameScreen` picks `MobileGameShell` (full-bleed map +
+  draggable `BottomSheet` + `MobileTabBar`) over the desktop map+sidebar. The
+  panel components are reused verbatim in both; only the container differs.
+  Sheet snaps are peek/half/full, and `HALF_HIDDEN`/`PEEK_VISIBLE_PX` in
+  `BottomSheet.tsx` must match the `.sheet-half`/`.sheet-peek` transforms.
+  Selecting on the map opens the Selection tab; targeting a route or
+  recentering on an event drops the sheet to peek so the map is clear.
+- **Map input is pointer events**, one path for mouse/touch/pen: drag = pan,
+  two fingers = pinch-zoom + pan, tap = select (repeat taps cycle
+  planet → fleet), double-tap = zoom in. The canvas is `touch-action: none`
+  and DPR-scaled — `sizeRef` holds the CSS-pixel size and every other
+  coordinate in `StarMapCanvas.tsx` is CSS pixels. Sizing happens in a
+  `useLayoutEffect` as well as the `ResizeObserver`, since the observer's
+  first callback is async.
+- **No keyboard on a phone**: waypoint targeting is exited with the *Done*
+  button in `MapControls.tsx`; the `Escape` handler stays for desktop.
+- Tap targets are gated on `(pointer: coarse)`, not width, so touch laptops
+  get them too; inputs go to 16px there to stop iOS zooming on focus.
 
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 

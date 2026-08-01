@@ -1,7 +1,8 @@
 // Top bar: game/turn status, staged order count, submit button.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Session } from "../api/client";
+import { useIsMobile } from "../mobile/useIsMobile";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
 export function TurnBar({
@@ -15,7 +16,20 @@ export function TurnBar({
 }) {
   const { view, meta, stagedOrders, submitted, error } = useGameState();
   const dispatch = useGameDispatch();
+  const isMobile = useIsMobile();
   const [submitting, setSubmitting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close the overflow menu on any tap outside it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [menuOpen]);
 
   if (!view) return null;
 
@@ -42,27 +56,76 @@ export function TurnBar({
     }
   };
 
+  const status = finished ? (
+    <span className="tag victory">
+      {view.winner_id === view.player_id ? "You won! 🏆" : `${winnerName ?? "Someone"} won`}
+    </span>
+  ) : submitted ? (
+    <span className="muted">
+      Submitted — waiting for{" "}
+      {waitingFor.length > 0
+        ? waitingFor.map((p) => p.name).join(", ")
+        : "turn processing"}
+      …
+    </span>
+  ) : (
+    <button className="primary" disabled={submitting} onClick={submit}>
+      {isMobile
+        ? `Submit (${stagedOrders.length})`
+        : `Submit turn (${stagedOrders.length} order${stagedOrders.length === 1 ? "" : "s"})`}
+    </button>
+  );
+
+  // On a phone the two secondary actions move into an overflow menu so the
+  // row can't outgrow the viewport; status text wraps onto a second line.
+  if (isMobile) {
+    return (
+      <header className="turn-bar turn-bar-mobile">
+        <div className="turn-bar-row">
+          <span className="title">{meta?.name ?? "Stars!"}</span>
+          <span className="turn-number">T{view.turn}</span>
+          <span className="spacer" />
+          {status}
+          <div className="turn-menu" ref={menuRef}>
+            <button
+              aria-label="More actions"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              ⋯
+            </button>
+            {menuOpen && (
+              <div className="turn-menu-items">
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenDesigner();
+                  }}
+                >
+                  Ship Designer
+                </button>
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onLeave();
+                  }}
+                >
+                  Leave game
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        {error && <span className="error">{error}</span>}
+      </header>
+    );
+  }
+
   return (
     <header className="turn-bar">
       <span className="title">{meta?.name ?? "Stars!"}</span>
       <span>Turn {view.turn}</span>
-      {finished ? (
-        <span className="tag victory">
-          {view.winner_id === view.player_id ? "You won! 🏆" : `${winnerName ?? "Someone"} won`}
-        </span>
-      ) : submitted ? (
-        <span className="muted">
-          Submitted — waiting for{" "}
-          {waitingFor.length > 0
-            ? waitingFor.map((p) => p.name).join(", ")
-            : "turn processing"}
-          …
-        </span>
-      ) : (
-        <button className="primary" disabled={submitting} onClick={submit}>
-          Submit turn ({stagedOrders.length} order{stagedOrders.length === 1 ? "" : "s"})
-        </button>
-      )}
+      {status}
       {error && <span className="error">{error}</span>}
       <span className="spacer" />
       <button onClick={onOpenDesigner}>Ship Designer</button>

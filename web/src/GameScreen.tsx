@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Session } from "./api/client";
 import { ShipDesigner } from "./designer/ShipDesigner";
 import { StarMapCanvas } from "./map/StarMapCanvas";
+import { MobileGameShell } from "./mobile/MobileGameShell";
+import { useIsMobile } from "./mobile/useIsMobile";
 import { FleetPanel } from "./panels/FleetPanel";
 import { MessagesPanel } from "./panels/MessagesPanel";
 import { PlanetPanel } from "./panels/PlanetPanel";
@@ -25,6 +27,7 @@ export function GameScreen({
   const state = useGameState();
   const dispatch = useGameDispatch();
   const { view, selection } = state;
+  const isMobile = useIsMobile();
   const [designerOpen, setDesignerOpen] = useState(false);
   const viewTurnRef = useRef<number | null>(null);
   viewTurnRef.current = view?.turn ?? null;
@@ -98,22 +101,30 @@ export function GameScreen({
       {designerOpen && (
         <ShipDesigner session={session} onClose={() => setDesignerOpen(false)} />
       )}
-      <div className="game-body">
-        <StarMapCanvas />
-        <aside className="sidebar">
-          {selectedPlanet && <PlanetPanel planet={selectedPlanet} />}
-          {selectedFleet && <FleetPanel fleet={selectedFleet} />}
-          {!selectedPlanet && !selectedFleet && (
-            <div className="panel muted">
-              Click a planet or fleet on the map to select it.
-            </div>
-          )}
-          <ResearchPanel view={view} />
-          <ScorePanel view={view} />
-          <RelationsPanel view={view} />
-          <MessagesPanel view={view} />
-        </aside>
-      </div>
+      {isMobile ? (
+        <MobileGameShell
+          view={view}
+          selectedPlanet={selectedPlanet}
+          selectedFleet={selectedFleet}
+        />
+      ) : (
+        <div className="game-body">
+          <StarMapCanvas />
+          <aside className="sidebar">
+            {selectedPlanet && <PlanetPanel planet={selectedPlanet} />}
+            {selectedFleet && <FleetPanel fleet={selectedFleet} />}
+            {!selectedPlanet && !selectedFleet && (
+              <div className="panel muted">
+                Click a planet or fleet on the map to select it.
+              </div>
+            )}
+            <ResearchPanel view={view} />
+            <ScorePanel view={view} />
+            <RelationsPanel view={view} />
+            <MessagesPanel view={view} />
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
