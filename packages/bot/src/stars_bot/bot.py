@@ -18,6 +18,8 @@ Strategy outline:
   and colonize on arrival
 - research construction until a colony design can exist, then weapons
 - enemy fleet near an owned planet -> nearest armed fleet responds
+- battle plans: warships attack (armed first); unarmed fleets are hopeless
+  in any fight, so they carry the disengage tactic and flee battles
 - once an enemy is seen, builds a minelayer that sits at a planet laying a
   defensive field; routes slow to a safe warp through known enemy fields
 - with propulsion tech, builds stargates and gate-jumps defenders home to
@@ -518,6 +520,22 @@ def compute_orders(view: Dict[str, Any]) -> Dict[str, Any]:
     colony_fleets = [f for f in my_fleets if _fleet_has_colonizer(f, designs)]
     minelayer_fleets = [f for f in my_fleets if _fleet_has_minelayer(f, designs)]
     armed_fleets = [f for f in my_fleets if _fleet_is_armed(f, designs)]
+
+    # --- battle plans: warships stand and fight, everything else flees ---
+    # (an unarmed fleet is hopeless in any battle; plans persist on the
+    # fleet, so an order is staged only when the stance actually changes)
+    for fleet in my_fleets:
+        desired = "attack" if _fleet_is_armed(fleet, designs) else "disengage"
+        current = (fleet.get("battle_plan") or {}).get("tactic", "attack")
+        if current != desired:
+            orders.append(
+                {
+                    "type": "battle_plan",
+                    "fleet_id": fleet["id"],
+                    "tactic": desired,
+                    "primary_target": "armed",
+                }
+            )
     scout_fleets = [
         f
         for f in my_fleets

@@ -1,20 +1,58 @@
 """Fleet combat, bombardment, and victory conditions.
 
-MVP simplifications (documented, revisit post-MVP): every player is hostile
-to every other, there is no fleeing, and after a battle the armed winner
-destroys any unarmed survivors of the losing sides.
+M5 combat model (the "middle step" toward the original's 10x10 board):
+
+- Ships fight as **design tokens** — the ships of one design within one
+  fleet. Damage pours into a token's ships weakest-first.
+- Tokens fire in **initiative** order (design initiative, highest first)
+  and damage applies immediately, so high-initiative ships can silence
+  return fire before it happens.
+- The battle opens at ``rules.BATTLE_START_RANGE`` and the range closes by
+  1 each round; a weapon battery fires only while the battle range is at or
+  below its **range class** (range-3 torpedoes own the opening rounds).
+- Each fleet fights per its **battle plan**: a target priority (which token
+  class to shoot first) and a tactic — "disengage" withholds fire and
+  escapes the battle at the end of round ``rules.DISENGAGE_ROUNDS``.
+- **Relations** gate hostility: a battle involves two owners only if either
+  considers the other an enemy (missing relation = enemy, the historical
+  default). Friends' minefields/stargates are handled in their own modules.
+
+Every battle appends a structured :class:`BattleRecord` to ``game.battles``
+(tokens + per-round actions) — rich enough that a battle-VCR client is pure
+UI work.
+
+Remaining simplifications: torpedo accuracy is an expected-value multiplier
+(no per-shot rolls) and there is no per-component battle damage.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
 
+from ..models.battle import (
+    BattleActionRecord,
+    BattleRecord,
+    BattleRoundRecord,
+    BattleTokenRecord,
+)
 from ..models.events import GameEvent
-from ..models.fleet import Fleet, Ship
-from . import rules
+from ..models.fleet import Fleet, Ship, ShipDesign
+from . import rules, shipyard
 from .game import GameState
 
 LOCATION_TOLERANCE = 0.1
+
+
+def hostile(game: GameState, owner_a: int, owner_b: int) -> bool:
+    """Whether two owners fight: either considers the other an enemy."""
+    if owner_a == owner_b:
+        return False
+    player_a = game.get_player(owner_a)
+    player_b = game.get_player(owner_b)
+    return (player_a is None or player_a.relation_to(owner_b) == "enemy") or (
+        player_b is None or player_b.relation_to(owner_a) == "enemy"
+    )
 
 
 def _group_fleets_by_location(fleets: List[Fleet]) -> List[List[Fleet]]:
@@ -35,7 +73,7 @@ def _group_fleets_by_location(fleets: List[Fleet]) -> List[List[Fleet]]:
     return clusters
 
 
-def _design(game: GameState, ship: Ship):
+def _design(game: GameState, ship: Ship) -> Optional[ShipDesign]:
     return game.ship_designs.get(ship.design_id)
 
 
@@ -57,32 +95,23 @@ def _side_attack(game: GameState, ships: List[Ship]) -> int:
     )
 
 
-def _side_remaining_hp(
-    game: GameState, ships: List[Ship], shields: Dict[int, int]
-) -> int:
-    return sum(
-        _ship_armor_remaining(game, s) + shields.get(s.id, 0)
-        for s in ships
-        if _ship_armor_remaining(game, s) > 0
-    )
-
-
-def _alive(game: GameState, ships: List[Ship]) -> List[Ship]:
-    return [s for s in ships if _ship_armor_remaining(game, s) > 0]
-
-
 def _apply_damage(
     game: GameState,
     ships: List[Ship],
     damage: int,
     shields: Dict[int, int],
     pierce_shields: bool = False,
-) -> None:
+) -> Tuple[int, int, int]:
     """Pour a damage pool into ships, weakest first.
 
     Normally a ship's remaining shields absorb damage before its armor;
     with ``pierce_shields`` the pool goes straight to armor (torpedoes).
+    Returns ``(shield_damage, armor_damage, ships_destroyed)`` for the
+    battle log.
     """
+    absorbed_total = 0
+    dealt_total = 0
+    destroyed = 0
     order = sorted(
         ships,
         key=lambda s: (
@@ -101,164 +130,276 @@ def _apply_damage(
             absorbed = min(damage, shield_left)
             shields[ship.id] = shield_left - absorbed
             damage -= absorbed
+            absorbed_total += absorbed
             if damage <= 0:
                 break
         dealt = min(damage, armor_left)
         ship.damage += dealt
         damage -= dealt
+        dealt_total += dealt
+        if dealt >= armor_left:
+            destroyed += 1
+    return absorbed_total, dealt_total, destroyed
+
+
+@dataclass
+class _Token:
+    """Runtime state of one design-token during a battle."""
+
+    tid: int
+    fleet: Fleet
+    design: ShipDesign
+    ships: List[Ship]
+    record: BattleTokenRecord
+    fled: bool = field(default=False)
+
+    @property
+    def owner_id(self) -> int:
+        return self.fleet.owner_id
+
+    def alive(self, game: GameState) -> List[Ship]:
+        return [s for s in self.ships if _ship_armor_remaining(game, s) > 0]
+
+
+def _token_remaining_hp(game: GameState, token: _Token, shields: Dict[int, int]) -> int:
+    return sum(
+        _ship_armor_remaining(game, s) + shields.get(s.id, 0)
+        for s in token.alive(game)
+    )
 
 
 def _torpedo_accuracy(
-    game: GameState, attackers: List[Ship], defenders: List[Ship]
+    base: float, firer: ShipDesign, target: ShipDesign
 ) -> float:
-    """Side-level torpedo accuracy after the computer-vs-jammer duel."""
-    base = max(
-        (
-            _design(game, s).torpedo_accuracy
-            for s in attackers
-            if _design(game, s) and _design(game, s).torpedo_attack > 0
-        ),
-        default=0.0,
-    )
-    if base <= 0:
-        return 0.0
-    computer = max(
-        (_design(game, s).computer_bonus for s in attackers if _design(game, s)),
-        default=0.0,
-    )
-    jammer = max(
-        (_design(game, s).jammer_penalty for s in defenders if _design(game, s)),
-        default=0.0,
-    )
+    """Battery accuracy after the firer's computers vs the target's jammers."""
     return max(
         rules.TORPEDO_ACCURACY_MIN,
-        min(rules.TORPEDO_ACCURACY_MAX, base + computer - jammer),
+        min(
+            rules.TORPEDO_ACCURACY_MAX,
+            base + firer.computer_bonus - target.jammer_penalty,
+        ),
     )
 
 
-def _register_battle_scans(game: GameState, sides: Dict[int, List[Ship]]) -> None:
+def _register_battle_scans(game: GameState, tokens: List[_Token]) -> None:
     """Battle-scan rule: combat reveals every participating design's full
     stats to every participant (fog of war, D3)."""
-    design_ids = {
-        s.design_id
-        for ships in sides.values()
-        for s in ships
-        if s.design_id in game.ship_designs
-    }
-    for owner in sides:
+    design_ids = {t.design.id for t in tokens if t.design.id in game.ship_designs}
+    for owner in {t.owner_id for t in tokens}:
         player = game.get_player(owner)
         if player:
             player.known_enemy_designs |= design_ids
 
 
-def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
-    """Fight a battle between all hostile fleets at one location.
+def _choose_target(
+    game: GameState,
+    token: _Token,
+    candidates: List[_Token],
+    shields: Dict[int, int],
+) -> Optional[_Token]:
+    """Pick the token to shoot per the firer's battle-plan target priority.
 
-    Beams vs torpedoes: torpedoes alone fire during the opening standoff
-    rounds and split their damage half-vs-shields / half-straight-to-armor
-    at side-level accuracy (best torpedo base + own computers - enemy
-    jammers); beams join after the standoff and grind shields down first.
-    Shields fully regenerate after the battle; armor damage persists.
+    Tokens matching the plan's primary class come first; within a class the
+    biggest gun (then the most remaining hp) is the most attractive target.
     """
+    if not candidates:
+        return None
+    priority = token.fleet.battle_plan.primary_target
+
+    def matches(candidate: _Token) -> bool:
+        if priority == "armed":
+            return candidate.design.attack > 0
+        if priority == "unarmed":
+            return candidate.design.attack == 0
+        if priority == "starbase":
+            return candidate.record.is_starbase
+        return True  # "any"
+
+    return min(
+        candidates,
+        key=lambda c: (
+            not matches(c),
+            -c.design.attack,
+            -_token_remaining_hp(game, c, shields),
+            c.tid,
+        ),
+    )
+
+
+def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
+    """Fight one battle between the hostile fleets sharing a location."""
     x, y = cluster[0].x, cluster[0].y
 
-    # Sides keyed by owner, in deterministic (owner id) order
-    sides: Dict[int, List[Ship]] = {}
+    # Build design tokens per fleet, in deterministic (fleet order, design
+    # id) order. Ephemeral starbase fleets have negative ids (see
+    # process_combat); their token is flagged as a starbase.
+    tokens: List[_Token] = []
     for fleet in cluster:
-        sides.setdefault(fleet.owner_id, []).extend(fleet.ships)
-    owner_ids = sorted(sides.keys())
+        by_design: Dict[int, List[Ship]] = {}
+        for ship in fleet.ships:
+            by_design.setdefault(ship.design_id, []).append(ship)
+        for design_id in sorted(by_design):
+            design = game.ship_designs.get(design_id) or ShipDesign(0, "unknown")
+            tid = len(tokens) + 1
+            tokens.append(
+                _Token(
+                    tid=tid,
+                    fleet=fleet,
+                    design=design,
+                    ships=by_design[design_id],
+                    record=BattleTokenRecord(
+                        token_id=tid,
+                        owner_id=fleet.owner_id,
+                        fleet_id=fleet.id,
+                        fleet_name=fleet.name,
+                        design_id=design_id,
+                        design_name=design.name,
+                        initiative=design.initiative,
+                        is_starbase=shipyard.is_starbase_design(design),
+                        count_start=len(by_design[design_id]),
+                    ),
+                )
+            )
 
-    _register_battle_scans(game, sides)
+    _register_battle_scans(game, tokens)
 
     # Per-battle shield state, reset (full) at the start of every battle
     shields: Dict[int, int] = {}
-    for ships in sides.values():
-        for ship in ships:
-            design = _design(game, ship)
-            shields[ship.id] = design.shields if design else 0
+    for token in tokens:
+        for ship in token.ships:
+            shields[ship.id] = token.design.shields
+
+    planet_id = next(
+        (
+            p.id
+            for p in game.galaxy.planets
+            if abs(p.x - x) <= LOCATION_TOLERANCE and abs(p.y - y) <= LOCATION_TOLERANCE
+        ),
+        None,
+    )
+    record = BattleRecord(
+        id=len(game.battles) + 1,
+        turn=game.turn,
+        x=x,
+        y=y,
+        planet_id=planet_id,
+        tokens=[t.record for t in tokens],
+    )
 
     variance = rules.COMBAT_DAMAGE_VARIANCE
+
+    def battle_live() -> bool:
+        """Someone still present can shoot someone hostile."""
+        active = [t for t in tokens if not t.fled and t.alive(game)]
+        return any(
+            t.design.attack > 0 and hostile(game, t.owner_id, u.owner_id)
+            for t in active
+            for u in active
+        )
+
     for round_index in range(rules.COMBAT_MAX_ROUNDS):
-        armed = [o for o in owner_ids if _side_attack(game, sides[o]) > 0]
-        if len(armed) <= 1:
+        if not battle_live():
             break
-        beams_engaged = round_index >= rules.COMBAT_STANDOFF_ROUNDS
+        range_now = max(0, rules.BATTLE_START_RANGE - round_index)
+        round_record = BattleRoundRecord(round=round_index + 1, range=range_now)
 
-        # Compute all volleys first (simultaneous fire), then apply.
-        # Volley: (target_owner, beam_damage, torpedo_damage)
-        volleys: List[Tuple[int, int, int]] = []
-        for owner in owner_ids:
-            alive = _alive(game, sides[owner])
-            beam_attack = sum(
-                _design(game, s).beam_attack for s in alive if _design(game, s)
-            )
-            torpedo_attack = sum(
-                _design(game, s).torpedo_attack for s in alive if _design(game, s)
-            )
-            if beam_attack <= 0 and torpedo_attack <= 0:
+        # Fire in initiative order; damage applies immediately, so a dead
+        # token never gets its shot off.
+        firing_order = sorted(
+            tokens,
+            key=lambda t: (-t.design.initiative, t.owner_id, t.fleet.id, t.tid),
+        )
+        for token in firing_order:
+            if token.fled or not token.alive(game):
                 continue
-            # Target the opposing side with the highest remaining hp
-            enemies = [
-                o
-                for o in owner_ids
-                if o != owner and _side_remaining_hp(game, sides[o], shields) > 0
+            if token.fleet.battle_plan.tactic == "disengage":
+                continue  # running for it: withholds fire
+            firing = [b for b in token.design.batteries() if range_now <= b.range]
+            if not firing:
+                continue
+            candidates = [
+                t
+                for t in tokens
+                if not t.fled
+                and t.alive(game)
+                and hostile(game, token.owner_id, t.owner_id)
             ]
-            if not enemies:
+            target = _choose_target(game, token, candidates, shields)
+            if target is None:
                 continue
-            target = max(
-                enemies, key=lambda o: (_side_remaining_hp(game, sides[o], shields), o)
-            )
-
-            beam_damage = 0
-            if beams_engaged and beam_attack > 0:
-                beam_damage = int(
-                    beam_attack * game.rng.uniform(1 - variance, 1 + variance)
+            count = len(token.alive(game))
+            for battery in firing:
+                attack_total = battery.attack * count
+                if attack_total <= 0:
+                    continue
+                roll = game.rng.uniform(1 - variance, 1 + variance)
+                if battery.kind == "torpedo":
+                    accuracy = _torpedo_accuracy(
+                        battery.accuracy, token.design, target.design
+                    )
+                    damage = int(attack_total * accuracy * roll)
+                    pierce = int(damage * rules.TORPEDO_PIERCE_FRACTION)
+                    s1, a1, d1 = _apply_damage(
+                        game, target.ships, pierce, shields, pierce_shields=True
+                    )
+                    s2, a2, d2 = _apply_damage(
+                        game, target.ships, damage - pierce, shields
+                    )
+                    shield_damage, armor_damage, destroyed = s1 + s2, a1 + a2, d1 + d2
+                else:
+                    accuracy = 0.0
+                    damage = int(attack_total * roll)
+                    shield_damage, armor_damage, destroyed = _apply_damage(
+                        game, target.ships, damage, shields
+                    )
+                if damage <= 0:
+                    continue
+                round_record.actions.append(
+                    BattleActionRecord(
+                        kind="fire",
+                        token_id=token.tid,
+                        target_id=target.tid,
+                        weapon=battery.kind,
+                        range=range_now,
+                        accuracy=accuracy,
+                        damage_shields=shield_damage,
+                        damage_armor=armor_damage,
+                        ships_destroyed=destroyed,
+                    )
                 )
-            torpedo_damage = 0
-            if torpedo_attack > 0:
-                accuracy = _torpedo_accuracy(game, alive, _alive(game, sides[target]))
-                torpedo_damage = int(
-                    torpedo_attack
-                    * accuracy
-                    * game.rng.uniform(1 - variance, 1 + variance)
-                )
-            if beam_damage > 0 or torpedo_damage > 0:
-                volleys.append((target, beam_damage, torpedo_damage))
 
-        for target, beam_damage, torpedo_damage in volleys:
-            if torpedo_damage > 0:
-                # Torpedoes pierce: half straight to armor, the rest
-                # behaves like beam damage (shields absorb first)
-                pierce = int(torpedo_damage * rules.TORPEDO_PIERCE_FRACTION)
-                _apply_damage(
-                    game, sides[target], pierce, shields, pierce_shields=True
-                )
-                _apply_damage(game, sides[target], torpedo_damage - pierce, shields)
-            if beam_damage > 0:
-                _apply_damage(game, sides[target], beam_damage, shields)
+        # Disengaging fleets escape at the end of the disengage round.
+        if round_index + 1 >= rules.DISENGAGE_ROUNDS:
+            for token in tokens:
+                if (
+                    not token.fled
+                    and token.fleet.battle_plan.tactic == "disengage"
+                    and token.alive(game)
+                ):
+                    token.fled = True
+                    token.record.fled = True
+                    round_record.actions.append(
+                        BattleActionRecord(kind="flee", token_id=token.tid)
+                    )
 
-    # Survivors: sides that still have armed ships
-    armed_survivors = [o for o in owner_ids if _side_attack(game, sides[o]) > 0]
-    if len(armed_survivors) == 1:
-        # The winner destroys unarmed survivors of all other sides
-        winner = armed_survivors[0]
-        for owner in owner_ids:
-            if owner == winner:
-                continue
-            for ship in sides[owner]:
-                remaining = _ship_armor_remaining(game, ship)
-                if remaining > 0:
-                    ship.damage += remaining
+        record.rounds.append(round_record)
 
-    # Remove destroyed ships and empty fleets; tally losses for events
-    losses: Dict[int, int] = {o: 0 for o in owner_ids}
+    # Close out the token records and remove destroyed ships/fleets.
+    for token in tokens:
+        token.record.count_end = len(token.alive(game))
+
+    losses: Dict[int, int] = {}
     for fleet in cluster:
+        losses.setdefault(fleet.owner_id, 0)
         destroyed = [s for s in fleet.ships if _ship_armor_remaining(game, s) <= 0]
         losses[fleet.owner_id] += len(destroyed)
         fleet.ships = [s for s in fleet.ships if _ship_armor_remaining(game, s) > 0]
-        if not fleet.ships:
+        if not fleet.ships and fleet.id >= 0:
             game.remove_fleet(fleet.id)
 
+    game.battles.append(record)
+
+    owner_ids = sorted(losses)
     summary = ", ".join(
         f"{game.get_player(o).name if game.get_player(o) else o} lost {losses[o]} ship(s)"
         for o in owner_ids
@@ -277,7 +418,7 @@ def _resolve_battle(game: GameState, cluster: List[Fleet]) -> None:
 
 
 def process_combat(game: GameState) -> None:
-    """Resolve battles wherever fleets of different owners share a location.
+    """Resolve battles wherever fleets of hostile owners share a location.
 
     A planet's starbase joins the battle on its owner's side as an
     immobile participant (wrapped in an ephemeral fleet holding the actual
@@ -301,8 +442,13 @@ def process_combat(game: GameState) -> None:
             starbase_planets.append(planet)
 
     for cluster in _group_fleets_by_location(participants):
-        owners = {f.owner_id for f in cluster}
-        if len(owners) >= 2:
+        # A battle needs an armed fleet with a hostile counterpart present
+        # (two unarmed enemies passing each other is not a battle).
+        if any(
+            _side_attack(game, f.ships) > 0 and hostile(game, f.owner_id, g.owner_id)
+            for f in cluster
+            for g in cluster
+        ):
             _resolve_battle(game, cluster)
 
     for planet in starbase_planets:
@@ -326,7 +472,7 @@ def process_combat(game: GameState) -> None:
 
 
 def process_bombardment(game: GameState) -> None:
-    """Armed fleets bombard undefended enemy planets they orbit."""
+    """Armed fleets bombard undefended planets of their enemies."""
     for planet in game.galaxy.planets:
         if planet.owner_id is None or planet.population <= 0:
             continue
@@ -348,10 +494,17 @@ def process_bombardment(game: GameState) -> None:
         if defenders_armed:
             continue
 
+        # Only fleets whose owner considers the planet's owner an enemy
+        # open fire (bombardment is deliberate, unlike mutual combat).
+        def bombards(fleet: Fleet) -> bool:
+            owner = game.get_player(fleet.owner_id)
+            return (
+                fleet.owner_id != planet.owner_id
+                and (owner is None or owner.relation_to(planet.owner_id) == "enemy")
+            )
+
         hostile_attack = sum(
-            _side_attack(game, f.ships)
-            for f in orbiting
-            if f.owner_id != planet.owner_id
+            _side_attack(game, f.ships) for f in orbiting if bombards(f)
         )
         if hostile_attack <= 0:
             continue

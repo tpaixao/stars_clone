@@ -6,6 +6,7 @@ import random
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict
 
+from ..models.battle import BattleRecord
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy
 from ..models.fleet import Fleet, Ship, ShipDesign
@@ -38,6 +39,9 @@ class GameState:
     winner_id: Optional[int] = None
     # Events generated during the most recent turn processing
     events: List[GameEvent] = field(default_factory=list)
+    # Structured battle logs from the most recent turn processing (cleared
+    # alongside events at the start of each turn)
+    battles: List[BattleRecord] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.rng is None:

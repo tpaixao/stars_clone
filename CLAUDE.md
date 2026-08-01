@@ -114,7 +114,7 @@ cd web && npm run gen:api
   turn is buildable only next turn (the web designer shows it as PENDING).
 - Bot self-play finishing a game within 150 turns is seed-dependent (most
   seeds stall around the 60% planet threshold); `test_finishes_a_game` pins
-  a seed that does finish (currently 15). Don't expect arbitrary seeds to,
+  a seed that does finish (currently 22). Don't expect arbitrary seeds to,
   and re-pin after engine changes that alter game trajectories.
 - Windows checkout: ignore the LF/CRLF git warnings.
 
@@ -126,12 +126,12 @@ cd web && npm run gen:api
   aggregate stats on `ShipDesign`, so combat/economy/movement/scanner never
   see components. Designs are immutable, capped at 16/player, deletable
   only while unused; `owner_id=None` marks the shared starter "Pathfinder".
-- Combat: torpedoes fire alone during `COMBAT_STANDOFF_ROUNDS`, pierce
-  shields with `TORPEDO_PIERCE_FRACTION` of their damage, and resolve a
-  side-level accuracy duel (best torpedo base + best Battle Computer −
-  defender's best Jammer, clamped). Beams grind shields first. `ship.damage`
-  is armor-only; shields regenerate every battle. Bombardment uses
-  beam+torpedo attack with no accuracy/shield logic.
+- Combat is the M5 token model (see "Combat & relations" below). Torpedoes
+  pierce shields with `TORPEDO_PIERCE_FRACTION` of their damage and duel
+  accuracy per battery (base + firer's Battle Computer − target's Jammer,
+  clamped). Beams grind shields first. `ship.damage` is armor-only; shields
+  regenerate every battle. Bombardment uses beam+torpedo attack with no
+  accuracy/shield logic.
 - Design fog of war ("battle-scan"): scanned enemy fleets reveal design
   name + hull only; `Player.known_enemy_designs` (populated by combat)
   unlocks full stats. Own + shared designs are always fully visible.
@@ -195,27 +195,58 @@ cd web && npm run gen:api
   starbases heal themselves at `REPAIR_RATE_STARBASE`. Moving fleets don't
   repair.
 
+## Combat & relations (M5, implemented)
+
+- **Design tokens**: a battle groups each fleet's ships by design into
+  tokens; damage pours into a token's ships weakest-first. Tokens fire in
+  **initiative** order (design initiative = hull base + components, e.g.
+  Battle Computer +1) and damage applies immediately — high-initiative
+  ships can silence return fire.
+- **Range classes**: battles open at `BATTLE_START_RANGE` and close 1
+  range per round; a weapon battery (`ShipDesign.weapons`, compiled per
+  (kind, range)) fires only once the range reaches its class. Range-3
+  torpedoes own the opening rounds vs range-1 beams (the old standoff,
+  generalized); the Heavy Blaster is a range-2 beam. Legacy designs
+  without a weapons list backfill via `ShipDesign.batteries()`.
+- **Battle plans**: `Fleet.battle_plan` (tactic + primary_target) set via
+  `SetBattlePlanOrder`, persists on the fleet. "disengage" withholds fire
+  and escapes the battle at the end of round `DISENGAGE_ROUNDS`;
+  target priority (armed/unarmed/starbase/any) picks what to shoot first.
+  The bot keeps warships on attack and puts unarmed fleets on disengage.
+- **Relations**: `Player.relations` (friend/neutral/enemy per player;
+  missing = enemy, so old saves stay everyone-hostile) set via
+  `SetRelationOrder`. A battle happens when EITHER side calls the other an
+  enemy; bombardment requires the attacker to call the planet owner an
+  enemy; a friend's minefields are safe and their stargates usable.
+- **Battle log**: every battle appends a `BattleRecord` (tokens +
+  per-round fire/flee actions) to `game.battles`, serialized in saves and
+  delivered in the view (`battles`, filtered to participants). The web
+  MessagesPanel renders it round-by-round; a future battle-VCR is pure UI.
+  The view also carries a public `players` roster and the viewer's
+  resolved `relations`.
+
 ## Deliberate MVP simplifications (documented, fine to revisit on request)
 
-Everyone hostile, no diplomacy; fleets follow a multi-waypoint route
-(`Fleet.waypoints`, warp² LY/turn with continuation through taskless
-waypoints, per-leg warp). A waypoint may carry an
-on-arrival `WaypointTask` (colonize/transfer) — executed in
+Fleets follow a multi-waypoint route (`Fleet.waypoints`, warp² LY/turn with
+continuation through taskless waypoints, per-leg warp). A waypoint may carry
+an on-arrival `WaypointTask` (colonize/transfer) — executed in
 `TurnProcessor.process_waypoint_tasks` after movement, before combat, by
 replaying the existing colonize/transfer handlers; standalone immediate
-colonize/transfer orders still work too. Combat has no fleeing and the armed
-winner kills unarmed survivors; torpedo accuracy is an expected-value
-multiplier (no per-shot rolls); no per-component battle damage. Minefields
-exist (a `mine_laying` ship toggled via `LayMinesOrder` deposits a circular
-field while stationary; fleets crossing an enemy field above `MINE_SAFE_WARP`
-risk a damaging strike that halts them), but with simplifications: no active
-sweeping (fields only shrink by decay), a strike halts a fleet's future route
-yet it keeps the position reached that turn, and the hit is a single
-per-segment roll (not per-LY). Stargates exist too (a `"stargate"` production
-item builds a planetary gate; `GateJumpOrder` teleports a fleet instantly
-between two friendly gated planets within `STARGATE_RANGE`, refueling free on
-arrival), with simplifications: both endpoints must be owned by the jumper (no
-allied gates — no diplomacy), the range cap is the only limit (no ship-mass
-cap / overgating damage), and one gate per planet. Post-MVP wishlist:
-diplomacy, mine sweeping, LLM-driven opponents (the bot contract was designed
-for this).
+colonize/transfer orders still work too. Combat: torpedo accuracy is an
+expected-value multiplier (no per-shot rolls); no per-component battle
+damage; disengaging tokens withhold fire while fleeing; no 10×10 tactical
+board yet (M5's battle log is VCR-ready). Minefields exist (a `mine_laying`
+ship toggled via `LayMinesOrder` deposits a circular field while stationary;
+fleets crossing a non-friend's field above `MINE_SAFE_WARP` risk a damaging
+strike that halts them), but with simplifications: no active sweeping
+(fields only shrink by decay), a strike halts a fleet's future route yet it
+keeps the position reached that turn, and the hit is a single per-segment
+roll (not per-LY). Stargates exist too (a `"stargate"` production item
+builds a planetary gate; `GateJumpOrder` teleports a fleet instantly between
+two gated planets within `STARGATE_RANGE`, refueling free on arrival), with
+simplifications: each endpoint must be owned by the jumper or a player who
+calls the jumper a friend, the range cap is the only limit (no ship-mass
+cap / overgating damage), and one gate per planet. Relations are one-sided
+stances (no treaty negotiation UI beyond the stance selector). Post-MVP
+wishlist: mine sweeping, LLM-driven opponents (the bot contract was
+designed for this).

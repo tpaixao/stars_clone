@@ -16,14 +16,17 @@ from ..models.orders import (
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
+    SetBattlePlanOrder,
+    SetRelationOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,
     DeleteDesignOrder,
     PlayerOrders,
 )
+from ..models.battle import BATTLE_TACTICS, TARGET_PRIORITIES
 from ..models.fleet import Fleet, Ship, Waypoint, WaypointTask
-from ..models.player import RESEARCH_FIELDS
+from ..models.player import RESEARCH_FIELDS, RELATION_STANCES
 from ..models.production import ITEM_TYPES
 from . import combat, economy, minefields, research, rules, shipyard
 from .game import GameState
@@ -72,6 +75,11 @@ class TurnProcessor:
             ),
             LayMinesOrder: (self.validate_lay_mines_order, self._exec_lay_mines),
             GateJumpOrder: (self.validate_gate_jump_order, self._exec_gate_jump),
+            SetBattlePlanOrder: (
+                self.validate_battle_plan_order,
+                self._exec_battle_plan,
+            ),
+            SetRelationOrder: (self.validate_relation_order, self._exec_relation),
             SetProductionOrder: (self.validate_production_order, self._exec_production),
             SetResearchOrder: (self.validate_research_order, self._exec_research),
             CreateDesignOrder: (self.validate_create_design_order, self._exec_create_design),
@@ -235,14 +243,25 @@ class TurnProcessor:
             return "Fleet has no mine-laying ship"
         return None
 
+    def _gate_open_to(self, planet, player_id: int) -> bool:
+        """Whether a planet's stargate accepts this player's fleets.
+
+        Own gates always; a friend's gate when its owner considers the
+        jumper a friend (relations, M5).
+        """
+        if not planet.has_stargate or planet.owner_id is None:
+            return False
+        if planet.owner_id == player_id:
+            return True
+        owner = self.game.get_player(planet.owner_id)
+        return owner is not None and owner.relation_to(player_id) == "friend"
+
     def _orbiting_stargate(self, fleet: Fleet, player_id: int):
-        """The owned stargate planet the fleet is orbiting, or None."""
+        """The usable stargate planet the fleet is orbiting, or None."""
         for planet in self.game.galaxy.planets:
-            if (
-                planet.owner_id == player_id
-                and planet.has_stargate
-                and fleet.distance_to(planet.x, planet.y) <= 0.1
-            ):
+            if self._gate_open_to(planet, player_id) and fleet.distance_to(
+                planet.x, planet.y
+            ) <= 0.1:
                 return planet
         return None
 
@@ -257,17 +276,60 @@ class TurnProcessor:
             return f"Fleet {order.fleet_id} not owned by player"
         source = self._orbiting_stargate(fleet, player_id)
         if source is None:
-            return "Fleet is not orbiting one of your stargates"
+            return "Fleet is not orbiting a stargate open to you"
         target = self.game.galaxy.get_planet(order.target_planet_id)
         if target is None:
             return f"Planet {order.target_planet_id} not found"
         if target.id == source.id:
             return "Target stargate is the fleet's current location"
-        if target.owner_id != player_id or not target.has_stargate:
-            return f"{target.name} is not one of your stargates"
+        if not self._gate_open_to(target, player_id):
+            return f"{target.name} has no stargate open to you"
         if source.distance_to_planet(target) > rules.STARGATE_RANGE:
             return f"{target.name} is out of stargate range"
         return None
+
+    def validate_battle_plan_order(
+        self, order: SetBattlePlanOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a battle-plan order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        if order.tactic not in BATTLE_TACTICS:
+            return f"Unknown battle tactic: {order.tactic}"
+        if order.primary_target not in TARGET_PRIORITIES:
+            return f"Unknown target priority: {order.primary_target}"
+        return None
+
+    def _exec_battle_plan(self, order: SetBattlePlanOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        fleet.battle_plan.tactic = order.tactic
+        fleet.battle_plan.primary_target = order.primary_target
+        return (
+            f"{fleet.name} battle plan: {order.tactic}, "
+            f"target {order.primary_target}"
+        )
+
+    def validate_relation_order(
+        self, order: SetRelationOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a diplomatic-stance order."""
+        other = self.game.get_player(order.player_id)
+        if other is None:
+            return f"Player {order.player_id} not found"
+        if other.id == player_id:
+            return "Cannot set a relation toward yourself"
+        if order.stance not in RELATION_STANCES:
+            return f"Unknown stance: {order.stance}"
+        return None
+
+    def _exec_relation(self, order: SetRelationOrder, player_id: int) -> str:
+        player = self.game.get_player(player_id)
+        other = self.game.get_player(order.player_id)
+        player.relations[order.player_id] = order.stance
+        return f"Relation toward {other.name} set to {order.stance}"
 
     def validate_production_order(
         self, order: SetProductionOrder, player_id: int
@@ -1003,6 +1065,7 @@ class TurnProcessor:
         (their own plus broadcasts).
         """
         self.game.events = []
+        self.game.battles = []
         results = []
 
         # 1. Process orders from each player

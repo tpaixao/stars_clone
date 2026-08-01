@@ -1,7 +1,8 @@
 # Faithful Stars! Remake — Completion Roadmap
 
-Status as of 2026-08-01: **M0–M4 done** (commits `55724bd`, `6dec86a`,
-`8c2572f`, `380517b`, `64b6247`). Next: **M5**.
+Status as of 2026-08-01: **M0–M5 done** (commits `55724bd`, `6dec86a`,
+`8c2572f`, `380517b`, `64b6247`; M5 hash pinned in a follow-up commit).
+Next: **M6**.
 
 ## Context
 
@@ -63,16 +64,27 @@ warfare after both.
 - Repair phase before combat: space 2% / planet 5% / dock 20% of armor per
   turn; starbase self-repair 10%; moving fleets don't heal.
 
-### M5 — Combat fidelity: tokens, initiative, battle plans, relations
-- Middle step, not the 10×10 board: design-token combat, per-design
-  initiative, weapon range classes (generalizing the standoff rounds),
-  per-fleet battle plans (target priority + tactic incl. disengage/flee)
-  via a new `SetBattlePlanOrder`, and player relations
-  (friend/neutral/enemy — also fixes "everyone hostile" for gates and
-  minefields).
-- Structured per-round battle log in the view (rich enough that a later
-  battle-VCR is pure UI work). Web: battle-plan editor + round-by-round
-  viewer. Bot: default plan, flees when hopeless.
+### ✅ M5 — Combat fidelity: tokens, initiative, battle plans, relations
+- Design-token combat (per-fleet-per-design tokens, damage weakest-first
+  within a token), per-design initiative (hull base + Battle Computer +1)
+  with immediate damage in firing order.
+- Weapon range classes generalize the standoff: battles open at
+  `BATTLE_START_RANGE` (3) and close 1/round; batteries (compiled
+  per-(kind, range) on the design) fire once the range reaches their
+  class — torpedoes 3, Heavy Blaster 2, other beams 1. Torpedo accuracy
+  duels are now per-battery (base + firer computer − target jammer).
+- Per-fleet battle plans (`SetBattlePlanOrder`: tactic attack/disengage +
+  target priority any/armed/unarmed/starbase); disengaging fleets withhold
+  fire and escape after `DISENGAGE_ROUNDS`. The armed-winner-kills-unarmed
+  rule is gone (targeting handles it).
+- Player relations (`SetRelationOrder`, friend/neutral/enemy, missing =
+  enemy): battles need an enemy stance on either side, bombardment needs
+  the attacker's, friends' minefields are safe, friends' stargates usable.
+- Structured `BattleRecord` log (tokens + per-round fire/flee actions) in
+  saves and the player view; view also carries a `players` roster +
+  resolved `relations`. Web: battle-plan editor in FleetPanel, relations
+  panel, round-by-round battle viewer. Bot: warships attack, unarmed
+  fleets disengage; selfplay seed re-pinned 15 → 22.
 
 ### M6 — Planetary warfare: bombs, invasion, defenses, terraforming
 - Bomb component type (kill% / installation / smart) on bomber hulls;

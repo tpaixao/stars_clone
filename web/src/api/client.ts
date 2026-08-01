@@ -22,6 +22,12 @@ export type CreateGameResponse = components["schemas"]["CreateGameResponse"];
 export type JoinGameResponse = components["schemas"]["JoinGameResponse"];
 export type RaceDoc = components["schemas"]["RaceView"];
 export type PreviewRaceResponse = components["schemas"]["PreviewRaceResponse"];
+export type BattlePlan = components["schemas"]["BattlePlanModel"];
+export type BattleView = components["schemas"]["BattleView"];
+// Contract literal unions (mirror schemas.py)
+export type BattleTactic = "attack" | "disengage";
+export type TargetPriority = "any" | "armed" | "unarmed" | "starbase";
+export type RelationStance = "friend" | "neutral" | "enemy";
 
 export interface Session {
   gameId: string;

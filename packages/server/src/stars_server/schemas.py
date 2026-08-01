@@ -79,6 +79,16 @@ class Waypoint(BaseModel):
     task: Optional[WaypointTask] = None
 
 
+BattleTactic = Literal["attack", "disengage"]
+TargetPriority = Literal["any", "armed", "unarmed", "starbase"]
+RelationStance = Literal["friend", "neutral", "enemy"]
+
+
+class BattlePlanModel(BaseModel):
+    tactic: BattleTactic = "attack"
+    primary_target: TargetPriority = "armed"
+
+
 class FleetView(BaseModel):
     id: int
     name: str
@@ -88,6 +98,8 @@ class FleetView(BaseModel):
     ships: List[ShipView]
     waypoints: List[Waypoint] = []
     laying_mines: bool = False
+    # Redacted (None) on scanned enemy fleets.
+    battle_plan: Optional[BattlePlanModel] = None
     # First-leg scalars, kept for clients that track a single destination.
     destination_x: Optional[float] = None
     destination_y: Optional[float] = None
@@ -129,6 +141,15 @@ class RaceView(BaseModel):
     lrts: List[str] = []
 
 
+class WeaponBatteryView(BaseModel):
+    """One (kind, range) weapon class of a compiled design."""
+
+    kind: Literal["beam", "torpedo"]
+    range: int
+    attack: int
+    accuracy: float = 0.0
+
+
 class DesignStats(BaseModel):
     """Compiled aggregate stats of a ship design (serializer design dict)."""
 
@@ -147,6 +168,8 @@ class DesignStats(BaseModel):
     torpedo_accuracy: float = 0.0
     computer_bonus: float = 0.0
     jammer_penalty: float = 0.0
+    initiative: int = 0
+    weapons: List[WeaponBatteryView] = []
     armor: int = 0
     shields: int = 0
     cargo_capacity: int
@@ -184,6 +207,7 @@ class HullView(BaseModel):
     requires_colonization_module: bool
     is_starbase: bool = False
     dock_capacity: int = 0
+    initiative: int = 0
     available: bool
 
 
@@ -203,6 +227,8 @@ class ComponentView(BaseModel):
     kind: Literal["", "beam", "torpedo"] = ""
     attack: int = 0
     accuracy: float = 0.0
+    range: int = 0
+    initiative: int = 0
     armor: int = 0
     shield: int = 0
     scanner_range: float = 0.0
@@ -212,6 +238,60 @@ class ComponentView(BaseModel):
     is_colonizer: bool = False
     mine_laying: int = 0
     available: bool
+
+
+class BattleTokenView(BaseModel):
+    """One design-token of a battle (see the engine's BattleTokenRecord)."""
+
+    token_id: int
+    owner_id: int
+    fleet_id: int
+    fleet_name: str
+    design_id: int
+    design_name: str
+    initiative: int = 0
+    is_starbase: bool = False
+    count_start: int = 0
+    count_end: int = 0
+    fled: bool = False
+
+
+class BattleActionView(BaseModel):
+    kind: Literal["fire", "flee"]
+    token_id: int
+    target_id: Optional[int] = None
+    weapon: Literal["", "beam", "torpedo"] = ""
+    range: int = 0
+    accuracy: float = 0.0
+    damage_shields: int = 0
+    damage_armor: int = 0
+    ships_destroyed: int = 0
+
+
+class BattleRoundView(BaseModel):
+    round: int
+    range: int
+    actions: List[BattleActionView] = []
+
+
+class BattleView(BaseModel):
+    """Structured per-round battle log (rich enough for a battle VCR)."""
+
+    id: int
+    turn: int
+    x: float
+    y: float
+    planet_id: Optional[int] = None
+    tokens: List[BattleTokenView] = []
+    rounds: List[BattleRoundView] = []
+
+
+class PlayerPublicView(BaseModel):
+    """The public roster entry every player sees for every player."""
+
+    id: int
+    name: str
+    eliminated: bool = False
 
 
 class EventView(BaseModel):
@@ -302,6 +382,23 @@ class GateJumpOrderIn(BaseModel):
     target_planet_id: int
 
 
+class BattlePlanOrderIn(BaseModel):
+    """Set a fleet's battle plan (persists on the fleet until changed)."""
+
+    type: Literal["battle_plan"]
+    fleet_id: int
+    tactic: BattleTactic = "attack"
+    primary_target: TargetPriority = "armed"
+
+
+class RelationOrderIn(BaseModel):
+    """Set this player's stance toward another player."""
+
+    type: Literal["relation"]
+    player_id: int
+    stance: RelationStance = "enemy"
+
+
 class ProductionOrderIn(BaseModel):
     type: Literal["production"]
     planet_id: int
@@ -343,6 +440,8 @@ OrderIn = Annotated[
         FleetTransferOrderIn,
         LayMinesOrderIn,
         GateJumpOrderIn,
+        BattlePlanOrderIn,
+        RelationOrderIn,
         ProductionOrderIn,
         ResearchOrderIn,
         CreateDesignOrderIn,
@@ -443,6 +542,10 @@ class PlayerViewResponse(BaseModel):
     game_status: str
     winner_id: Optional[int] = None
     galaxy: GalaxyDims
+    players: List[PlayerPublicView] = []
+    # This player's resolved stance toward every other player (keys are
+    # player ids as strings, JSON-style)
+    relations: Dict[str, RelationStance] = {}
     race: Optional[RaceView] = None
     home_world_id: Optional[int] = None
     tech_levels: Dict[str, int]
@@ -460,6 +563,7 @@ class PlayerViewResponse(BaseModel):
     scanned_fleets: List[FleetView]
     known_planets: List[PlanetView] = []
     minefields: List[MinefieldView] = []
+    battles: List[BattleView] = []
     events: List[EventView]
     order_results: Optional[List[OrderResultView]] = None
     staged_orders: Optional[Dict[str, Any]] = None

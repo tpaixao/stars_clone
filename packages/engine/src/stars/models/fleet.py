@@ -5,6 +5,22 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict
 
+from .battle import BattlePlan
+
+
+@dataclass(frozen=True)
+class WeaponBattery:
+    """A design's weapons of one (kind, range) class, aggregated.
+
+    Combat fires batteries independently: a battery may shoot only while the
+    battle range is at or below its ``range`` class.
+    """
+
+    kind: str  # "beam" | "torpedo"
+    range: int
+    attack: int  # total attack of this battery per ship
+    accuracy: float = 0.0  # best base accuracy (torpedoes only)
+
 
 @dataclass
 class ShipDesign:
@@ -33,6 +49,11 @@ class ShipDesign:
     torpedo_accuracy: float = 0.0  # best fitted torpedo's base accuracy
     computer_bonus: float = 0.0  # best fitted battle computer
     jammer_penalty: float = 0.0  # best fitted jammer
+    # Firing order: higher-initiative tokens shoot first each round
+    initiative: int = 0
+    # Weapons grouped by (kind, range) class; empty on pre-M5 designs
+    # (combat backfills from the beam/torpedo aggregates via batteries())
+    weapons: List[WeaponBattery] = field(default_factory=list)
     armor: int = 20  # permanent hit points (damage persists)
     shields: int = 0  # absorbed first, fully regenerate between battles
     # Cargo (kT; colonists count against this via COLONISTS_PER_KT)
@@ -51,6 +72,24 @@ class ShipDesign:
     def attack(self) -> int:
         """Total attack across weapon kinds (bombardment, "is armed" checks)."""
         return self.beam_attack + self.torpedo_attack
+
+    def batteries(self) -> List[WeaponBattery]:
+        """The design's weapon batteries, backfilled for pre-M5 designs.
+
+        Legacy designs carry only the beam/torpedo aggregates; they map to
+        one short-range beam battery and one long-range torpedo battery
+        (ranges 1 and 3, matching the pre-range-class combat behavior).
+        """
+        if self.weapons:
+            return self.weapons
+        batteries = []
+        if self.beam_attack > 0:
+            batteries.append(WeaponBattery("beam", 1, self.beam_attack))
+        if self.torpedo_attack > 0:
+            batteries.append(
+                WeaponBattery("torpedo", 3, self.torpedo_attack, self.torpedo_accuracy)
+            )
+        return batteries
 
     @property
     def hit_points(self) -> int:
@@ -118,6 +157,8 @@ class Fleet:
     waypoints: List[Waypoint] = field(default_factory=list)
     # When True and stationary, the fleet deposits mines every turn.
     laying_mines: bool = False
+    # How this fleet behaves in combat (persists until changed by order).
+    battle_plan: BattlePlan = field(default_factory=BattlePlan)
 
     def distance_to(self, x: float, y: float) -> float:
         """Calculate distance to a point."""

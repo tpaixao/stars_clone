@@ -23,7 +23,7 @@ from ..models.design import (
     WEAPON_BEAM,
     WEAPON_TORPEDO,
 )
-from ..models.fleet import ShipDesign
+from ..models.fleet import ShipDesign, WeaponBattery
 from ..models.player import Player
 from . import rules
 
@@ -35,6 +35,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=1,
             name="Scout",
+            initiative=1,
             mass=8,
             base_armor=10,
             base_fuel=50,
@@ -74,6 +75,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=4,
             name="Frigate",
+            initiative=4,
             mass=12,
             base_armor=40,
             base_fuel=100,
@@ -87,6 +89,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=5,
             name="Destroyer",
+            initiative=3,
             mass=30,
             base_armor=80,
             base_fuel=150,
@@ -110,6 +113,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=7,
             name="Orbital Fort",
+            initiative=10,
             mass=0,
             base_armor=100,
             base_fuel=0,
@@ -124,6 +128,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=8,
             name="Space Dock",
+            initiative=12,
             mass=0,
             base_armor=150,
             base_fuel=0,
@@ -145,6 +150,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=9,
             name="Space Station",
+            initiative=14,
             mass=0,
             base_armor=400,
             base_fuel=0,
@@ -171,6 +177,7 @@ HULLS: Dict[int, Hull] = {
         Hull(
             id=6,
             name="Cruiser",
+            initiative=5,
             mass=90,
             base_armor=200,
             base_fuel=250,
@@ -239,36 +246,39 @@ COMPONENTS: Dict[int, Component] = {
             cost_resources=6, cost_ironium=3, cost_germanium=2,
             tech_requirements={"propulsion": 2},
         ),
-        # Weapons (weapons-gated)
+        # Weapons (weapons-gated). ``range`` is the weapon's range class:
+        # battles open at rules.BATTLE_START_RANGE and close 1/round, and a
+        # battery fires only once the range has closed to its class — so
+        # range-3 torpedoes own the opening rounds (the old standoff).
         Component(
             id=5, name="Laser", mass=1, slot=SLOT_WEAPON,
-            kind=WEAPON_BEAM, attack=5,
+            kind=WEAPON_BEAM, attack=5, range=1,
             cost_resources=5, cost_boranium=4,
         ),
         Component(
             id=6, name="X-Ray Laser", mass=1, slot=SLOT_WEAPON,
-            kind=WEAPON_BEAM, attack=10,
+            kind=WEAPON_BEAM, attack=10, range=1,
             cost_resources=9, cost_boranium=7,
             tech_requirements={"weapons": 2},
         ),
         # Torpedo attack tuned in D6 balance pass (was 18/30): with the
-        # 2-round standoff + shield piercing, equal-cost mirror matches were
-        # one-sided above these values.
+        # torpedo-only standoff rounds + shield piercing, equal-cost mirror
+        # matches were one-sided above these values.
         Component(
             id=7, name="Beta Torpedo", mass=12, slot=SLOT_WEAPON,
-            kind=WEAPON_TORPEDO, attack=15, accuracy=0.65,
+            kind=WEAPON_TORPEDO, attack=15, accuracy=0.65, range=3,
             cost_resources=18, cost_ironium=2, cost_boranium=13,
             tech_requirements={"weapons": 4},
         ),
         Component(
             id=8, name="Delta Torpedo", mass=12, slot=SLOT_WEAPON,
-            kind=WEAPON_TORPEDO, attack=25, accuracy=0.75,
+            kind=WEAPON_TORPEDO, attack=25, accuracy=0.75, range=3,
             cost_resources=30, cost_ironium=3, cost_boranium=20,
             tech_requirements={"weapons": 6},
         ),
         Component(
             id=9, name="Heavy Blaster", mass=20, slot=SLOT_WEAPON,
-            kind=WEAPON_BEAM, attack=50,
+            kind=WEAPON_BEAM, attack=50, range=2,
             cost_resources=40, cost_ironium=5, cost_boranium=25,
             tech_requirements={"weapons": 8},
         ),
@@ -322,7 +332,7 @@ COMPONENTS: Dict[int, Component] = {
         ),
         Component(
             id=18, name="Battle Computer", mass=1, slot=SLOT_ELECTRONICS,
-            computer_bonus=0.15,
+            computer_bonus=0.15, initiative=1,
             cost_resources=8, cost_germanium=6,
             tech_requirements={"electronics": 3},
         ),
@@ -483,6 +493,21 @@ def compile_design(
     engines = [c for c in components if c.slot == SLOT_ENGINE]
     mass, fuel_usage = physical_stats(hull.id, slot_fills)
 
+    # Weapon batteries: weapons grouped by (kind, range class); combat fires
+    # each battery only once the battle range closes to its class.
+    battery_map: Dict[tuple, Dict[str, float]] = {}
+    for comp in components:
+        if comp.kind not in (WEAPON_BEAM, WEAPON_TORPEDO):
+            continue
+        key = (comp.kind, comp.range)
+        entry = battery_map.setdefault(key, {"attack": 0, "accuracy": 0.0})
+        entry["attack"] += comp.attack
+        entry["accuracy"] = max(entry["accuracy"], comp.accuracy)
+    weapons = [
+        WeaponBattery(kind, rng, int(entry["attack"]), entry["accuracy"])
+        for (kind, rng), entry in sorted(battery_map.items())
+    ]
+
     return ShipDesign(
         id=design_id,
         name=name,
@@ -502,6 +527,8 @@ def compile_design(
         torpedo_accuracy=max((c.accuracy for c in torpedoes), default=0.0),
         computer_bonus=max((c.computer_bonus for c in components), default=0.0),
         jammer_penalty=max((c.jammer_penalty for c in components), default=0.0),
+        initiative=hull.initiative + sum(c.initiative for c in components),
+        weapons=weapons,
         armor=hull.base_armor + sum(c.armor for c in components),
         shields=sum(c.shield for c in components),
         cargo_capacity=sum(c.cargo for c in components),

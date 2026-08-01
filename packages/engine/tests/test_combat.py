@@ -206,16 +206,10 @@ class TestBeamsVsTorpedoes:
         jammed = register(game, "Jammer Ship", 5, [1, 5, None, None, None, None, 20])
         plain = register(game, "Plain", 5, [1, 5, None, None, None, None, None])
 
-        atk = [Ship(id=1, design_id=torp.id)]
-        with_jammer = [Ship(id=2, design_id=jammed.id)]
-        without = [Ship(id=3, design_id=plain.id)]
-
         # Delta Torpedo base 0.75 + computer 0.15 = 0.90 vs plain target
-        assert _torpedo_accuracy(game, atk, without) == pytest.approx(0.90)
+        assert _torpedo_accuracy(0.75, torp, plain) == pytest.approx(0.90)
         # Jammer knocks 0.15 back off
-        assert _torpedo_accuracy(game, atk, with_jammer) == pytest.approx(0.75)
-        # Beam-only side has no torpedo accuracy at all
-        assert _torpedo_accuracy(game, without, atk) == 0.0
+        assert _torpedo_accuracy(0.75, torp, jammed) == pytest.approx(0.75)
 
     def test_accuracy_clamped(self):
         game, alice, bob = make_game()
@@ -223,10 +217,8 @@ class TestBeamsVsTorpedoes:
         jam = register(
             game, "Jam", 5, [1, 5, None, None, None, None, 20]
         )
-        atk = [Ship(id=1, design_id=torp.id)]
         # Beta 0.65 - 0.15 jammer = 0.50 (inside the clamp)
-        defender = [Ship(id=2, design_id=jam.id)]
-        acc = _torpedo_accuracy(game, atk, defender)
+        acc = _torpedo_accuracy(0.65, torp, jam)
         assert rules.TORPEDO_ACCURACY_MIN <= acc <= rules.TORPEDO_ACCURACY_MAX
 
     def test_battle_scan_reveals_designs(self):

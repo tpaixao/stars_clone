@@ -164,6 +164,170 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BattleActionView */
+        BattleActionView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fire" | "flee";
+            /** Token Id */
+            token_id: number;
+            /** Target Id */
+            target_id?: number | null;
+            /**
+             * Weapon
+             * @default
+             * @enum {string}
+             */
+            weapon: "" | "beam" | "torpedo";
+            /**
+             * Range
+             * @default 0
+             */
+            range: number;
+            /**
+             * Accuracy
+             * @default 0
+             */
+            accuracy: number;
+            /**
+             * Damage Shields
+             * @default 0
+             */
+            damage_shields: number;
+            /**
+             * Damage Armor
+             * @default 0
+             */
+            damage_armor: number;
+            /**
+             * Ships Destroyed
+             * @default 0
+             */
+            ships_destroyed: number;
+        };
+        /** BattlePlanModel */
+        BattlePlanModel: {
+            /**
+             * Tactic
+             * @default attack
+             * @enum {string}
+             */
+            tactic: "attack" | "disengage";
+            /**
+             * Primary Target
+             * @default armed
+             * @enum {string}
+             */
+            primary_target: "any" | "armed" | "unarmed" | "starbase";
+        };
+        /**
+         * BattlePlanOrderIn
+         * @description Set a fleet's battle plan (persists on the fleet until changed).
+         */
+        BattlePlanOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "battle_plan";
+            /** Fleet Id */
+            fleet_id: number;
+            /**
+             * Tactic
+             * @default attack
+             * @enum {string}
+             */
+            tactic: "attack" | "disengage";
+            /**
+             * Primary Target
+             * @default armed
+             * @enum {string}
+             */
+            primary_target: "any" | "armed" | "unarmed" | "starbase";
+        };
+        /** BattleRoundView */
+        BattleRoundView: {
+            /** Round */
+            round: number;
+            /** Range */
+            range: number;
+            /**
+             * Actions
+             * @default []
+             */
+            actions: components["schemas"]["BattleActionView"][];
+        };
+        /**
+         * BattleTokenView
+         * @description One design-token of a battle (see the engine's BattleTokenRecord).
+         */
+        BattleTokenView: {
+            /** Token Id */
+            token_id: number;
+            /** Owner Id */
+            owner_id: number;
+            /** Fleet Id */
+            fleet_id: number;
+            /** Fleet Name */
+            fleet_name: string;
+            /** Design Id */
+            design_id: number;
+            /** Design Name */
+            design_name: string;
+            /**
+             * Initiative
+             * @default 0
+             */
+            initiative: number;
+            /**
+             * Is Starbase
+             * @default false
+             */
+            is_starbase: boolean;
+            /**
+             * Count Start
+             * @default 0
+             */
+            count_start: number;
+            /**
+             * Count End
+             * @default 0
+             */
+            count_end: number;
+            /**
+             * Fled
+             * @default false
+             */
+            fled: boolean;
+        };
+        /**
+         * BattleView
+         * @description Structured per-round battle log (rich enough for a battle VCR).
+         */
+        BattleView: {
+            /** Id */
+            id: number;
+            /** Turn */
+            turn: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Planet Id */
+            planet_id?: number | null;
+            /**
+             * Tokens
+             * @default []
+             */
+            tokens: components["schemas"]["BattleTokenView"][];
+            /**
+             * Rounds
+             * @default []
+             */
+            rounds: components["schemas"]["BattleRoundView"][];
+        };
         /** ColonizeOrderIn */
         ColonizeOrderIn: {
             /**
@@ -235,6 +399,16 @@ export interface components {
              * @default 0
              */
             accuracy: number;
+            /**
+             * Range
+             * @default 0
+             */
+            range: number;
+            /**
+             * Initiative
+             * @default 0
+             */
+            initiative: number;
             /**
              * Armor
              * @default 0
@@ -398,6 +572,16 @@ export interface components {
              */
             jammer_penalty: number;
             /**
+             * Initiative
+             * @default 0
+             */
+            initiative: number;
+            /**
+             * Weapons
+             * @default []
+             */
+            weapons: components["schemas"]["WeaponBatteryView"][];
+            /**
              * Armor
              * @default 0
              */
@@ -485,6 +669,16 @@ export interface components {
              * @default 0
              */
             jammer_penalty: number;
+            /**
+             * Initiative
+             * @default 0
+             */
+            initiative: number;
+            /**
+             * Weapons
+             * @default []
+             */
+            weapons: components["schemas"]["WeaponBatteryView"][];
             /**
              * Armor
              * @default 0
@@ -598,6 +792,7 @@ export interface components {
              * @default false
              */
             laying_mines: boolean;
+            battle_plan?: components["schemas"]["BattlePlanModel"] | null;
             /** Destination X */
             destination_x?: number | null;
             /** Destination Y */
@@ -703,6 +898,11 @@ export interface components {
              * @default 0
              */
             dock_capacity: number;
+            /**
+             * Initiative
+             * @default 0
+             */
+            initiative: number;
             /** Available */
             available: boolean;
         };
@@ -806,7 +1006,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {
@@ -922,6 +1122,21 @@ export interface components {
             /** Submitted */
             submitted: boolean;
         };
+        /**
+         * PlayerPublicView
+         * @description The public roster entry every player sees for every player.
+         */
+        PlayerPublicView: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Eliminated
+             * @default false
+             */
+            eliminated: boolean;
+        };
         /** PlayerSlotIn */
         PlayerSlotIn: {
             /** Name */
@@ -947,6 +1162,18 @@ export interface components {
             /** Winner Id */
             winner_id?: number | null;
             galaxy: components["schemas"]["GalaxyDims"];
+            /**
+             * Players
+             * @default []
+             */
+            players: components["schemas"]["PlayerPublicView"][];
+            /**
+             * Relations
+             * @default {}
+             */
+            relations: {
+                [key: string]: "friend" | "neutral" | "enemy";
+            };
             race?: components["schemas"]["RaceView"] | null;
             /** Home World Id */
             home_world_id?: number | null;
@@ -1004,6 +1231,11 @@ export interface components {
              * @default []
              */
             minefields: components["schemas"]["MinefieldView"][];
+            /**
+             * Battles
+             * @default []
+             */
+            battles: components["schemas"]["BattleView"][];
             /** Events */
             events: components["schemas"]["EventView"][];
             /** Order Results */
@@ -1204,6 +1436,25 @@ export interface components {
              */
             lrts: string[];
         };
+        /**
+         * RelationOrderIn
+         * @description Set this player's stance toward another player.
+         */
+        RelationOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "relation";
+            /** Player Id */
+            player_id: number;
+            /**
+             * Stance
+             * @default enemy
+             * @enum {string}
+             */
+            stance: "friend" | "neutral" | "enemy";
+        };
         /** ResearchOrderIn */
         ResearchOrderIn: {
             /**
@@ -1370,6 +1621,26 @@ export interface components {
              * @default 0
              */
             colonists: number;
+        };
+        /**
+         * WeaponBatteryView
+         * @description One (kind, range) weapon class of a compiled design.
+         */
+        WeaponBatteryView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "beam" | "torpedo";
+            /** Range */
+            range: number;
+            /** Attack */
+            attack: number;
+            /**
+             * Accuracy
+             * @default 0
+             */
+            accuracy: number;
         };
     };
     responses: never;

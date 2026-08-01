@@ -52,6 +52,8 @@ class Hull:
     # Colony hulls must mount a Colonization Module to be a valid design
     requires_colonization_module: bool = False
     base_scanner: float = 25.0
+    # Combat firing order: higher-initiative designs shoot first each round
+    initiative: int = 0
     # Starbase hulls: immobile orbital structures built via the "starbase"
     # production item. dock_capacity gates SHIP production at the planet:
     # 0 = cannot build ships, -1 = unlimited, else max buildable ship mass.
@@ -83,6 +85,12 @@ class Component:
     kind: str = ""  # WEAPON_BEAM | WEAPON_TORPEDO
     attack: int = 0
     accuracy: float = 0.0  # base torpedo accuracy (torpedoes only)
+    # Range class: a weapon may fire while the battle range is <= this.
+    # Battles open at rules.BATTLE_START_RANGE and close 1 per round, so
+    # longer-ranged weapons get the opening rounds to themselves.
+    range: int = 0
+    # Extra firing initiative granted to the design (battle computers)
+    initiative: int = 0
     # Defense: armor adds permanent hp, shields regenerate between battles
     armor: int = 0
     shield: int = 0

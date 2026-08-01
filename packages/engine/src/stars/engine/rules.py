@@ -64,7 +64,14 @@ DESIGN_CAP = 16  # maximum designs a player may have at once
 # --- Combat ---
 COMBAT_MAX_ROUNDS = 16
 COMBAT_DAMAGE_VARIANCE = 0.2  # damage pool multiplied by uniform(1-v, 1+v)
-COMBAT_STANDOFF_ROUNDS = 2  # rounds in which only torpedoes fire (they outrange beams)
+# Battles open at this range and close by 1 each round (floor 0). A weapon
+# battery fires while the battle range is <= its range class, so range-3
+# torpedoes get the two opening rounds to themselves against range-1 beams
+# (the generalization of the old fixed standoff rounds).
+BATTLE_START_RANGE = 3
+# Fleets on the "disengage" tactic withhold fire and escape the battle at
+# the end of this round (1-based) if they are still alive.
+DISENGAGE_ROUNDS = 2
 TORPEDO_PIERCE_FRACTION = 0.5  # fraction of torpedo damage applied straight to armor
 TORPEDO_ACCURACY_MIN = 0.20  # accuracy clamp after the computer/jammer duel
 TORPEDO_ACCURACY_MAX = 0.95

@@ -9,11 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import type {
+  BattleTactic,
   GameMeta,
   Order,
   OrdersDocument,
   PlayerView,
   ProductionItem,
+  RelationStance,
+  TargetPriority,
   WaypointTask,
 } from "../api/client";
 
@@ -71,6 +74,13 @@ export type Action =
   | { type: "stage_colonize"; fleetId: number; planetId: number }
   | { type: "stage_lay_mines"; fleetId: number; active: boolean }
   | { type: "stage_gate_jump"; fleetId: number; targetPlanetId: number }
+  | {
+      type: "stage_battle_plan";
+      fleetId: number;
+      tactic: BattleTactic;
+      primaryTarget: TargetPriority;
+    }
+  | { type: "stage_relation"; playerId: number; stance: RelationStance }
   | {
       type: "stage_transfer";
       fleetId: number;
@@ -262,6 +272,33 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
           state.stagedOrders,
           (o) => o.type === "lay_mines" && o.fleet_id === action.fleetId,
           { type: "lay_mines", fleet_id: action.fleetId, active: action.active },
+        ),
+      };
+    case "stage_battle_plan":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "battle_plan" && o.fleet_id === action.fleetId,
+          {
+            type: "battle_plan",
+            fleet_id: action.fleetId,
+            tactic: action.tactic,
+            primary_target: action.primaryTarget,
+          },
+        ),
+      };
+    case "stage_relation":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "relation" && o.player_id === action.playerId,
+          {
+            type: "relation",
+            player_id: action.playerId,
+            stance: action.stance,
+          },
         ),
       };
     case "stage_gate_jump":

@@ -8,9 +8,16 @@ from typing import Any, Dict, List, Optional
 
 import random as _random
 
+from ..models.battle import (
+    BattleActionRecord,
+    BattlePlan,
+    BattleRecord,
+    BattleRoundRecord,
+    BattleTokenRecord,
+)
 from ..models.events import GameEvent
 from ..models.galaxy import Galaxy, Planet
-from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint, WaypointTask
+from ..models.fleet import Fleet, Ship, ShipDesign, Waypoint, WaypointTask, WeaponBattery
 from ..models.minefield import Minefield
 from ..models.player import Player, Race, default_tech_levels, default_research_progress
 from ..models.production import ProductionItem
@@ -24,6 +31,8 @@ from ..models.orders import (
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
+    SetBattlePlanOrder,
+    SetRelationOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,
@@ -205,6 +214,10 @@ class Serializer:
             "ships": [self.ship_to_dict(s) for s in fleet.ships],
             "waypoints": [self._waypoint_to_dict(w) for w in fleet.waypoints],
             "laying_mines": fleet.laying_mines,
+            "battle_plan": {
+                "tactic": fleet.battle_plan.tactic,
+                "primary_target": fleet.battle_plan.primary_target,
+            },
             "destination_x": first.x if first else None,
             "destination_y": first.y if first else None,
             "warp_speed": first.warp_speed if first else 0,
@@ -225,6 +238,17 @@ class Serializer:
             ships=[self.dict_to_ship(s) for s in data.get("ships", [])],
             waypoints=self._waypoints_from_dict(data),
             laying_mines=data.get("laying_mines", False),
+            battle_plan=self._battle_plan_from_dict(data.get("battle_plan")),
+        )
+
+    @staticmethod
+    def _battle_plan_from_dict(data: Optional[Dict[str, Any]]) -> BattlePlan:
+        """Read a battle plan (pre-M5 dicts get the default plan)."""
+        if not data:
+            return BattlePlan()
+        return BattlePlan(
+            tactic=data.get("tactic", "attack"),
+            primary_target=data.get("primary_target", "armed"),
         )
 
     @staticmethod
@@ -347,6 +371,8 @@ class Serializer:
             "research_budget_pct": player.research_budget_pct,
             "research_progress": player.research_progress,
             "eliminated": player.eliminated,
+            # JSON object keys are strings; dict_to_player restores int keys
+            "relations": {str(k): v for k, v in sorted(player.relations.items())},
         }
 
     def dict_to_player(self, data: Dict[str, Any]) -> Player:
@@ -372,6 +398,9 @@ class Serializer:
                 **(data.get("research_progress") or {}),
             },
             eliminated=data.get("eliminated", False),
+            relations={
+                int(k): v for k, v in (data.get("relations") or {}).items()
+            },
         )
 
     # --- Ship Design ---
@@ -394,6 +423,16 @@ class Serializer:
             "torpedo_accuracy": design.torpedo_accuracy,
             "computer_bonus": design.computer_bonus,
             "jammer_penalty": design.jammer_penalty,
+            "initiative": design.initiative,
+            "weapons": [
+                {
+                    "kind": w.kind,
+                    "range": w.range,
+                    "attack": w.attack,
+                    "accuracy": w.accuracy,
+                }
+                for w in design.weapons
+            ],
             "armor": design.armor,
             "shields": design.shields,
             "cargo_capacity": design.cargo_capacity,
@@ -436,6 +475,18 @@ class Serializer:
             torpedo_accuracy=data.get("torpedo_accuracy", 0.0),
             computer_bonus=data.get("computer_bonus", 0.0),
             jammer_penalty=data.get("jammer_penalty", 0.0),
+            initiative=data.get("initiative", 0),
+            # Pre-M5 dicts have no weapons list; ShipDesign.batteries()
+            # backfills from the beam/torpedo aggregates at combat time.
+            weapons=[
+                WeaponBattery(
+                    kind=w["kind"],
+                    range=w.get("range", 0),
+                    attack=w.get("attack", 0),
+                    accuracy=w.get("accuracy", 0.0),
+                )
+                for w in data.get("weapons", [])
+            ],
             armor=data.get("armor", data.get("hit_points", 20)),
             shields=data.get("shields", 0),
             cargo_capacity=data.get("cargo_capacity", 0),
@@ -468,6 +519,7 @@ class Serializer:
             "requires_colonization_module": hull.requires_colonization_module,
             "is_starbase": hull.is_starbase,
             "dock_capacity": hull.dock_capacity,
+            "initiative": hull.initiative,
         }
 
     def component_to_dict(self, comp: Component) -> Dict[str, Any]:
@@ -488,6 +540,8 @@ class Serializer:
             "kind": comp.kind,
             "attack": comp.attack,
             "accuracy": comp.accuracy,
+            "range": comp.range,
+            "initiative": comp.initiative,
             "armor": comp.armor,
             "shield": comp.shield,
             "scanner_range": comp.scanner_range,
@@ -497,6 +551,102 @@ class Serializer:
             "is_colonizer": comp.is_colonizer,
             "mine_laying": comp.mine_laying,
         }
+
+    # --- Battles (structured per-round battle log) ---
+
+    def battle_to_dict(self, battle: BattleRecord) -> Dict[str, Any]:
+        """Convert a battle record to a dictionary."""
+        return {
+            "id": battle.id,
+            "turn": battle.turn,
+            "x": battle.x,
+            "y": battle.y,
+            "planet_id": battle.planet_id,
+            "tokens": [
+                {
+                    "token_id": t.token_id,
+                    "owner_id": t.owner_id,
+                    "fleet_id": t.fleet_id,
+                    "fleet_name": t.fleet_name,
+                    "design_id": t.design_id,
+                    "design_name": t.design_name,
+                    "initiative": t.initiative,
+                    "is_starbase": t.is_starbase,
+                    "count_start": t.count_start,
+                    "count_end": t.count_end,
+                    "fled": t.fled,
+                }
+                for t in battle.tokens
+            ],
+            "rounds": [
+                {
+                    "round": r.round,
+                    "range": r.range,
+                    "actions": [
+                        {
+                            "kind": a.kind,
+                            "token_id": a.token_id,
+                            "target_id": a.target_id,
+                            "weapon": a.weapon,
+                            "range": a.range,
+                            "accuracy": a.accuracy,
+                            "damage_shields": a.damage_shields,
+                            "damage_armor": a.damage_armor,
+                            "ships_destroyed": a.ships_destroyed,
+                        }
+                        for a in r.actions
+                    ],
+                }
+                for r in battle.rounds
+            ],
+        }
+
+    def dict_to_battle(self, data: Dict[str, Any]) -> BattleRecord:
+        """Convert a dictionary to a battle record."""
+        return BattleRecord(
+            id=data["id"],
+            turn=data["turn"],
+            x=data["x"],
+            y=data["y"],
+            planet_id=data.get("planet_id"),
+            tokens=[
+                BattleTokenRecord(
+                    token_id=t["token_id"],
+                    owner_id=t["owner_id"],
+                    fleet_id=t["fleet_id"],
+                    fleet_name=t.get("fleet_name", ""),
+                    design_id=t["design_id"],
+                    design_name=t.get("design_name", ""),
+                    initiative=t.get("initiative", 0),
+                    is_starbase=t.get("is_starbase", False),
+                    count_start=t.get("count_start", 0),
+                    count_end=t.get("count_end", 0),
+                    fled=t.get("fled", False),
+                )
+                for t in data.get("tokens", [])
+            ],
+            rounds=[
+                BattleRoundRecord(
+                    round=r["round"],
+                    range=r.get("range", 0),
+                    actions=[
+                        BattleActionRecord(
+                            kind=a["kind"],
+                            token_id=a["token_id"],
+                            target_id=a.get("target_id"),
+                            weapon=a.get("weapon", ""),
+                            range=a.get("range", 0),
+                            accuracy=a.get("accuracy", 0.0),
+                            damage_shields=a.get("damage_shields", 0),
+                            damage_armor=a.get("damage_armor", 0),
+                            ships_destroyed=a.get("ships_destroyed", 0),
+                        )
+                        for a in r.get("actions", [])
+                    ],
+                )
+                for r in data.get("rounds", [])
+            ],
+        )
 
     # --- Minefields ---
 
@@ -544,6 +694,7 @@ class Serializer:
             "status": game.status,
             "winner_id": game.winner_id,
             "events": [self.event_to_dict(e) for e in game.events],
+            "battles": [self.battle_to_dict(b) for b in game.battles],
         }
 
     def dict_to_game(self, data: Dict[str, Any]) -> GameState:
@@ -577,6 +728,7 @@ class Serializer:
             status=data.get("status", "active"),
             winner_id=data.get("winner_id"),
             events=[self.dict_to_event(e) for e in data.get("events", [])],
+            battles=[self.dict_to_battle(b) for b in data.get("battles", [])],
         )
         rng_state = data.get("rng_state")
         if rng_state is not None:
@@ -679,6 +831,19 @@ class Serializer:
                 "fleet_id": order.fleet_id,
                 "target_planet_id": order.target_planet_id,
             }
+        elif isinstance(order, SetBattlePlanOrder):
+            return {
+                "type": "battle_plan",
+                "fleet_id": order.fleet_id,
+                "tactic": order.tactic,
+                "primary_target": order.primary_target,
+            }
+        elif isinstance(order, SetRelationOrder):
+            return {
+                "type": "relation",
+                "player_id": order.player_id,
+                "stance": order.stance,
+            }
         elif isinstance(order, SetProductionOrder):
             return {
                 "type": "production",
@@ -758,6 +923,17 @@ class Serializer:
             return GateJumpOrder(
                 fleet_id=data["fleet_id"],
                 target_planet_id=data["target_planet_id"],
+            )
+        elif order_type == "battle_plan":
+            return SetBattlePlanOrder(
+                fleet_id=data["fleet_id"],
+                tactic=data.get("tactic", "attack"),
+                primary_target=data.get("primary_target", "armed"),
+            )
+        elif order_type == "relation":
+            return SetRelationOrder(
+                player_id=data["player_id"],
+                stance=data.get("stance", "enemy"),
             )
         elif order_type == "production":
             return SetProductionOrder(
@@ -899,9 +1075,11 @@ class Serializer:
         }
 
         def enemy_fleet_view(fleet: Fleet) -> Dict[str, Any]:
-            """A scanned enemy fleet: current heading shown, route hidden."""
+            """A scanned enemy fleet: current heading shown, route and
+            battle plan hidden."""
             d = self.fleet_to_dict(fleet)
             d["waypoints"] = []
+            d["battle_plan"] = None
             return d
 
         result = {
@@ -910,6 +1088,21 @@ class Serializer:
             "game_status": game.status,
             "winner_id": game.winner_id,
             "galaxy": {"width": game.galaxy.width, "height": game.galaxy.height},
+            # Public roster + this player's resolved stance toward everyone
+            # else (missing relation entries resolve to the "enemy" default)
+            "players": [
+                {"id": p.id, "name": p.name, "eliminated": p.eliminated}
+                for p in game.players
+            ],
+            "relations": (
+                {
+                    str(p.id): player.relation_to(p.id)
+                    for p in game.players
+                    if p.id != player_id
+                }
+                if player
+                else {}
+            ),
             "race": self.race_to_dict(player.race) if player else None,
             "home_world_id": player.home_world_id if player else None,
             "tech_levels": dict(player.tech_levels) if player else {},
@@ -986,6 +1179,14 @@ class Serializer:
                     "radius": minefield_radius(m.num_mines),
                 }
                 for m in scan_result.visible_minefields
+            ],
+            # Full structured logs of this turn's battles the player fought
+            # in (participation = owning a token; battle-scan already
+            # reveals the designs involved)
+            "battles": [
+                self.battle_to_dict(b)
+                for b in game.battles
+                if any(t.owner_id == player_id for t in b.tokens)
             ],
             "events": [self.event_to_dict(e) for e in (events or [])],
         }

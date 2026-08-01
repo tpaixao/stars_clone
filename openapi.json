@@ -566,6 +566,286 @@
  },
  "components": {
   "schemas": {
+   "BattleActionView": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "fire",
+       "flee"
+      ],
+      "title": "Kind"
+     },
+     "token_id": {
+      "type": "integer",
+      "title": "Token Id"
+     },
+     "target_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Id"
+     },
+     "weapon": {
+      "type": "string",
+      "enum": [
+       "",
+       "beam",
+       "torpedo"
+      ],
+      "title": "Weapon",
+      "default": ""
+     },
+     "range": {
+      "type": "integer",
+      "title": "Range",
+      "default": 0
+     },
+     "accuracy": {
+      "type": "number",
+      "title": "Accuracy",
+      "default": 0.0
+     },
+     "damage_shields": {
+      "type": "integer",
+      "title": "Damage Shields",
+      "default": 0
+     },
+     "damage_armor": {
+      "type": "integer",
+      "title": "Damage Armor",
+      "default": 0
+     },
+     "ships_destroyed": {
+      "type": "integer",
+      "title": "Ships Destroyed",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "token_id"
+    ],
+    "title": "BattleActionView"
+   },
+   "BattlePlanModel": {
+    "properties": {
+     "tactic": {
+      "type": "string",
+      "enum": [
+       "attack",
+       "disengage"
+      ],
+      "title": "Tactic",
+      "default": "attack"
+     },
+     "primary_target": {
+      "type": "string",
+      "enum": [
+       "any",
+       "armed",
+       "unarmed",
+       "starbase"
+      ],
+      "title": "Primary Target",
+      "default": "armed"
+     }
+    },
+    "type": "object",
+    "title": "BattlePlanModel"
+   },
+   "BattlePlanOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "battle_plan",
+      "title": "Type"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "tactic": {
+      "type": "string",
+      "enum": [
+       "attack",
+       "disengage"
+      ],
+      "title": "Tactic",
+      "default": "attack"
+     },
+     "primary_target": {
+      "type": "string",
+      "enum": [
+       "any",
+       "armed",
+       "unarmed",
+       "starbase"
+      ],
+      "title": "Primary Target",
+      "default": "armed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "fleet_id"
+    ],
+    "title": "BattlePlanOrderIn",
+    "description": "Set a fleet's battle plan (persists on the fleet until changed)."
+   },
+   "BattleRoundView": {
+    "properties": {
+     "round": {
+      "type": "integer",
+      "title": "Round"
+     },
+     "range": {
+      "type": "integer",
+      "title": "Range"
+     },
+     "actions": {
+      "items": {
+       "$ref": "#/components/schemas/BattleActionView"
+      },
+      "type": "array",
+      "title": "Actions",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "round",
+     "range"
+    ],
+    "title": "BattleRoundView"
+   },
+   "BattleTokenView": {
+    "properties": {
+     "token_id": {
+      "type": "integer",
+      "title": "Token Id"
+     },
+     "owner_id": {
+      "type": "integer",
+      "title": "Owner Id"
+     },
+     "fleet_id": {
+      "type": "integer",
+      "title": "Fleet Id"
+     },
+     "fleet_name": {
+      "type": "string",
+      "title": "Fleet Name"
+     },
+     "design_id": {
+      "type": "integer",
+      "title": "Design Id"
+     },
+     "design_name": {
+      "type": "string",
+      "title": "Design Name"
+     },
+     "initiative": {
+      "type": "integer",
+      "title": "Initiative",
+      "default": 0
+     },
+     "is_starbase": {
+      "type": "boolean",
+      "title": "Is Starbase",
+      "default": false
+     },
+     "count_start": {
+      "type": "integer",
+      "title": "Count Start",
+      "default": 0
+     },
+     "count_end": {
+      "type": "integer",
+      "title": "Count End",
+      "default": 0
+     },
+     "fled": {
+      "type": "boolean",
+      "title": "Fled",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "token_id",
+     "owner_id",
+     "fleet_id",
+     "fleet_name",
+     "design_id",
+     "design_name"
+    ],
+    "title": "BattleTokenView",
+    "description": "One design-token of a battle (see the engine's BattleTokenRecord)."
+   },
+   "BattleView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "turn": {
+      "type": "integer",
+      "title": "Turn"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "planet_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Planet Id"
+     },
+     "tokens": {
+      "items": {
+       "$ref": "#/components/schemas/BattleTokenView"
+      },
+      "type": "array",
+      "title": "Tokens",
+      "default": []
+     },
+     "rounds": {
+      "items": {
+       "$ref": "#/components/schemas/BattleRoundView"
+      },
+      "type": "array",
+      "title": "Rounds",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "turn",
+     "x",
+     "y"
+    ],
+    "title": "BattleView",
+    "description": "Structured per-round battle log (rich enough for a battle VCR)."
+   },
    "ColonizeOrderIn": {
     "properties": {
      "type": {
@@ -677,6 +957,16 @@
       "type": "number",
       "title": "Accuracy",
       "default": 0.0
+     },
+     "range": {
+      "type": "integer",
+      "title": "Range",
+      "default": 0
+     },
+     "initiative": {
+      "type": "integer",
+      "title": "Initiative",
+      "default": 0
      },
      "armor": {
       "type": "integer",
@@ -980,6 +1270,19 @@
       "title": "Jammer Penalty",
       "default": 0.0
      },
+     "initiative": {
+      "type": "integer",
+      "title": "Initiative",
+      "default": 0
+     },
+     "weapons": {
+      "items": {
+       "$ref": "#/components/schemas/WeaponBatteryView"
+      },
+      "type": "array",
+      "title": "Weapons",
+      "default": []
+     },
      "armor": {
       "type": "integer",
       "title": "Armor",
@@ -1141,6 +1444,19 @@
       "type": "number",
       "title": "Jammer Penalty",
       "default": 0.0
+     },
+     "initiative": {
+      "type": "integer",
+      "title": "Initiative",
+      "default": 0
+     },
+     "weapons": {
+      "items": {
+       "$ref": "#/components/schemas/WeaponBatteryView"
+      },
+      "type": "array",
+      "title": "Weapons",
+      "default": []
      },
      "armor": {
       "type": "integer",
@@ -1358,6 +1674,16 @@
       "type": "boolean",
       "title": "Laying Mines",
       "default": false
+     },
+     "battle_plan": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BattlePlanModel"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "destination_x": {
       "anyOf": [
@@ -1604,6 +1930,11 @@
      "dock_capacity": {
       "type": "integer",
       "title": "Dock Capacity",
+      "default": 0
+     },
+     "initiative": {
+      "type": "integer",
+      "title": "Initiative",
       "default": 0
      },
      "available": {
@@ -1886,6 +2217,12 @@
          "$ref": "#/components/schemas/GateJumpOrderIn"
         },
         {
+         "$ref": "#/components/schemas/BattlePlanOrderIn"
+        },
+        {
+         "$ref": "#/components/schemas/RelationOrderIn"
+        },
+        {
          "$ref": "#/components/schemas/ProductionOrderIn"
         },
         {
@@ -1901,6 +2238,7 @@
        "discriminator": {
         "propertyName": "type",
         "mapping": {
+         "battle_plan": "#/components/schemas/BattlePlanOrderIn",
          "colonize": "#/components/schemas/ColonizeOrderIn",
          "create_design": "#/components/schemas/CreateDesignOrderIn",
          "delete_design": "#/components/schemas/DeleteDesignOrderIn",
@@ -1910,6 +2248,7 @@
          "merge": "#/components/schemas/MergeOrderIn",
          "move": "#/components/schemas/MoveOrderIn",
          "production": "#/components/schemas/ProductionOrderIn",
+         "relation": "#/components/schemas/RelationOrderIn",
          "research": "#/components/schemas/ResearchOrderIn",
          "split": "#/components/schemas/SplitOrderIn",
          "transfer": "#/components/schemas/TransferOrderIn"
@@ -2116,6 +2455,30 @@
     ],
     "title": "PlayerMeta"
    },
+   "PlayerPublicView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "eliminated": {
+      "type": "boolean",
+      "title": "Eliminated",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "PlayerPublicView",
+    "description": "The public roster entry every player sees for every player."
+   },
    "PlayerSlotIn": {
     "properties": {
      "name": {
@@ -2171,6 +2534,27 @@
      },
      "galaxy": {
       "$ref": "#/components/schemas/GalaxyDims"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayerPublicView"
+      },
+      "type": "array",
+      "title": "Players",
+      "default": []
+     },
+     "relations": {
+      "additionalProperties": {
+       "type": "string",
+       "enum": [
+        "friend",
+        "neutral",
+        "enemy"
+       ]
+      },
+      "type": "object",
+      "title": "Relations",
+      "default": {}
      },
      "race": {
       "anyOf": [
@@ -2293,6 +2677,14 @@
       },
       "type": "array",
       "title": "Minefields",
+      "default": []
+     },
+     "battles": {
+      "items": {
+       "$ref": "#/components/schemas/BattleView"
+      },
+      "type": "array",
+      "title": "Battles",
       "default": []
      },
      "events": {
@@ -2654,6 +3046,36 @@
     "title": "RaceView",
     "description": "A race document (also accepted as input at game create/join)."
    },
+   "RelationOrderIn": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "const": "relation",
+      "title": "Type"
+     },
+     "player_id": {
+      "type": "integer",
+      "title": "Player Id"
+     },
+     "stance": {
+      "type": "string",
+      "enum": [
+       "friend",
+       "neutral",
+       "enemy"
+      ],
+      "title": "Stance",
+      "default": "enemy"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "player_id"
+    ],
+    "title": "RelationOrderIn",
+    "description": "Set this player's stance toward another player."
+   },
    "ResearchOrderIn": {
     "properties": {
      "type": {
@@ -2944,6 +3366,39 @@
      "kind"
     ],
     "title": "WaypointTask"
+   },
+   "WeaponBatteryView": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "beam",
+       "torpedo"
+      ],
+      "title": "Kind"
+     },
+     "range": {
+      "type": "integer",
+      "title": "Range"
+     },
+     "attack": {
+      "type": "integer",
+      "title": "Attack"
+     },
+     "accuracy": {
+      "type": "number",
+      "title": "Accuracy",
+      "default": 0.0
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "range",
+     "attack"
+    ],
+    "title": "WeaponBatteryView",
+    "description": "One (kind, range) weapon class of a compiled design."
    }
   }
  }

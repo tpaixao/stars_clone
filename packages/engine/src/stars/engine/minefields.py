@@ -65,6 +65,11 @@ def process_mine_strikes(game: GameState, segments: List[MoveSegment]) -> None:
         for field in game.minefields:
             if field.owner_id == fleet.owner_id:
                 continue
+            # Mines are keyed to the layer's IFF: fleets of players the
+            # field's owner calls a friend cross safely.
+            field_owner = game.get_player(field.owner_id)
+            if field_owner and field_owner.relation_to(fleet.owner_id) == "friend":
+                continue
             radius = minefield_radius(field.num_mines)
             overlap = _segment_overlap_ly(x0, y0, x1, y1, field.x, field.y, radius)
             if overlap <= 0:

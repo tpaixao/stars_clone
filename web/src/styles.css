@@ -159,6 +159,14 @@ input[type="number"] { width: 90px; }
 .messages h4 { margin: 8px 0 2px; }
 .messages .events.battles li { color: var(--warn); font-weight: 600; }
 
+/* Round-by-round battle reports (M5 battle log) */
+.battle-report { font-size: 13px; margin: 4px 0; border-bottom: 1px solid var(--border); }
+.battle-report summary { cursor: pointer; font-weight: 600; color: var(--warn); padding: 4px 0; }
+.battle-report summary:hover { color: var(--accent); }
+.battle-rounds { margin: 4px 0; padding-left: 18px; }
+.battle-rounds ul { list-style: none; margin: 0 0 6px; padding-left: 8px; }
+.battle-rounds li { padding: 1px 0; }
+
 /* --- race wizard --- */
 .race-wizard { border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin: 8px 0; }
 .race-wizard h5 { margin: 8px 0 4px; }

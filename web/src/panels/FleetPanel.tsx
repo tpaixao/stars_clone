@@ -1,7 +1,12 @@
 // Fleet detail: composition, movement, colonize, cargo transfer.
 
 import { useState } from "react";
-import type { FleetView, WaypointTask } from "../api/client";
+import type {
+  BattleTactic,
+  FleetView,
+  TargetPriority,
+  WaypointTask,
+} from "../api/client";
 import { useGameDispatch, useGameState } from "../state/gameStore";
 
 const STARGATE_RANGE = 150; // mirrors rules.STARGATE_RANGE — keep in sync
@@ -31,6 +36,18 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const stagedJump = stagedOrders.find(
     (o) => o.type === "gate_jump" && o.fleet_id === fleet.id,
   );
+  // Battle plan currently in effect for the editor: staged change wins,
+  // else the plan the server reports on the fleet.
+  const stagedPlan = stagedOrders.find(
+    (o) => o.type === "battle_plan" && o.fleet_id === fleet.id,
+  );
+  const plan =
+    stagedPlan?.type === "battle_plan"
+      ? { tactic: stagedPlan.tactic, primary_target: stagedPlan.primary_target }
+      : {
+          tactic: fleet.battle_plan?.tactic ?? "attack",
+          primary_target: fleet.battle_plan?.primary_target ?? "armed",
+        };
 
   const cargo = fleet.ships.reduce(
     (acc, s) => ({
@@ -307,6 +324,52 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
               </button>
             </div>
           )}
+
+          <h4>Battle plan</h4>
+          <div className="button-row">
+            <label>
+              Tactic{" "}
+              <select
+                value={plan.tactic}
+                onChange={(e) =>
+                  dispatch({
+                    type: "stage_battle_plan",
+                    fleetId: fleet.id,
+                    tactic: e.target.value as BattleTactic,
+                    primaryTarget: plan.primary_target as TargetPriority,
+                  })
+                }
+              >
+                <option value="attack">Attack</option>
+                <option value="disengage">Disengage</option>
+              </select>
+            </label>
+            <label>
+              Target{" "}
+              <select
+                value={plan.primary_target}
+                onChange={(e) =>
+                  dispatch({
+                    type: "stage_battle_plan",
+                    fleetId: fleet.id,
+                    tactic: plan.tactic as BattleTactic,
+                    primaryTarget: e.target.value as TargetPriority,
+                  })
+                }
+              >
+                <option value="armed">Armed ships</option>
+                <option value="unarmed">Unarmed ships</option>
+                <option value="starbase">Starbases</option>
+                <option value="any">Anything</option>
+              </select>
+            </label>
+            {stagedPlan && <span className="muted">staged</span>}
+          </div>
+          <p className="muted">
+            {plan.tactic === "disengage"
+              ? "Withholds fire and flees the battle after the opening rounds."
+              : "Closes range and fires; priority targets are shot first."}
+          </p>
 
           {(fleet.ships.length > 1 || coLocatedOwnFleets.length > 0) && (
             <>

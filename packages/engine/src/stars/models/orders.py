@@ -116,6 +116,33 @@ class GateJumpOrder:
 
 
 @dataclass
+class SetBattlePlanOrder:
+    """Set a fleet's battle plan (tactic + target priority).
+
+    The plan persists on the fleet until changed. Tactics/targets are
+    validated against models.battle.BATTLE_TACTICS / TARGET_PRIORITIES.
+    """
+
+    type: str = "battle_plan"
+    fleet_id: int = 0
+    tactic: str = "attack"
+    primary_target: str = "armed"
+
+
+@dataclass
+class SetRelationOrder:
+    """Set this player's diplomatic stance toward another player.
+
+    One-sided: combat still triggers if EITHER side considers the other an
+    enemy, but friends' minefields and stargates become safe/usable.
+    """
+
+    type: str = "relation"
+    player_id: int = 0  # the other player
+    stance: str = "enemy"
+
+
+@dataclass
 class SetProductionOrder:
     """Replace a planet's entire production queue."""
 
@@ -162,6 +189,8 @@ Order = Union[
     TransferBetweenFleetsOrder,
     LayMinesOrder,
     GateJumpOrder,
+    SetBattlePlanOrder,
+    SetRelationOrder,
     SetProductionOrder,
     SetResearchOrder,
     CreateDesignOrder,

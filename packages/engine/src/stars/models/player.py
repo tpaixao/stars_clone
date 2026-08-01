@@ -15,6 +15,11 @@ RESEARCH_FIELDS = (
     "biotechnology",
 )
 
+# Diplomatic stances toward another player. The default (no entry) is
+# "enemy", which reproduces the pre-relations everyone-hostile behavior.
+RELATION_STANCES = ("friend", "neutral", "enemy")
+DEFAULT_RELATION = "enemy"
+
 
 def default_tech_levels() -> Dict[str, int]:
     return {f: 0 for f in RESEARCH_FIELDS}
@@ -100,6 +105,16 @@ class Player:
     research_progress: Dict[str, int] = field(default_factory=default_research_progress)
     # Elimination
     eliminated: bool = False
+    # Diplomatic stance toward other players (player id -> stance). A
+    # missing entry means DEFAULT_RELATION ("enemy"), so old saves and
+    # default players keep the everyone-hostile behavior.
+    relations: Dict[int, str] = field(default_factory=dict)
+
+    def relation_to(self, other_id: int) -> str:
+        """This player's stance toward another player."""
+        if other_id == self.id:
+            return "friend"
+        return self.relations.get(other_id, DEFAULT_RELATION)
 
     def get_scanner_range(self, base_range: float) -> float:
         """Get effective scanner range including race bonus."""
