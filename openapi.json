@@ -3661,7 +3661,8 @@
       "enum": [
        "colonize",
        "transfer",
-       "invade"
+       "invade",
+       "remote_mine"
       ],
       "title": "Kind"
      },

@@ -111,9 +111,11 @@ warfare after both.
 
 ### ✅ M7 — Logistics & intel
 - Remote mining: Mini-Miner/Miner hulls + Robo-Miner components + a
-  `remote_mine` toggle; parked robots dig **uninhabited** worlds' ore onto
-  the surface for freighter pickup, depleting concentration like colonist
-  mining (`engine/mining.py`).
+  `remote_mine` toggle **and waypoint task** (fly-and-dig in one order —
+  the mining phase runs after waypoint tasks, so robots work on arrival);
+  parked robots dig **uninhabited** worlds' ore onto the surface for
+  freighter pickup, depleting concentration like colonist mining
+  (`engine/mining.py`).
 - Intel rework: cloaking (`range * (1 - cloak)`, weakest ship sets a
   fleet's cloak), tachyon detectors (subtract per detecting source), and
   penetrating scanners. The old binary `redact_dynamic` became **three**

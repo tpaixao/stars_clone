@@ -50,6 +50,21 @@ def process_remote_mining(game: GameState) -> None:
             None,
         )
         if planet is None:
+            # Parked somewhere with nothing to dig: say so, or the fleet
+            # sits idle for turns with no explanation.
+            game.events.append(
+                GameEvent(
+                    turn=game.turn,
+                    kind="mining_idle",
+                    text=(
+                        f"{fleet.name} has nothing to mine here — robots need "
+                        f"an uninhabited planet."
+                    ),
+                    player_id=fleet.owner_id,
+                    x=fleet.x,
+                    y=fleet.y,
+                )
+            )
             continue
 
         mined = mine_yield(planet, rate)

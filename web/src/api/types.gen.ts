@@ -1826,7 +1826,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "colonize" | "transfer" | "invade";
+            kind: "colonize" | "transfer" | "invade" | "remote_mine";
             /**
              * Planet Id
              * @default 0

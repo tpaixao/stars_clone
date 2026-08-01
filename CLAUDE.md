@@ -235,7 +235,10 @@ cd web && npm run gen:api
 - **Remote mining** (`engine/mining.py`): a parked fleet with mining
   robots and `remote_mining` on digs an **uninhabited** planet's ore onto
   its surface for a freighter to collect, depleting concentration exactly
-  as colonist mining does. It refuses inhabited worlds.
+  as colonist mining does. It refuses inhabited worlds (and says so with a
+  `mining_idle` event). Switch it on with `RemoteMineOrder` or, to fly and
+  dig in one order, a `remote_mine` waypoint task — the mining phase runs
+  after waypoint tasks, so robots work the turn they land.
 - **Scrapping**: `ScrapFleetOrder` at an owned planet returns
   `SCRAP_RECOVERY` of the hulls' mineral cost (`SCRAP_RECOVERY_STARBASE`
   with a dock), lands any cargo, and disbands the fleet.
@@ -309,10 +312,10 @@ cd web && npm run gen:api
 
 Fleets follow a multi-waypoint route (`Fleet.waypoints`, warp² LY/turn with
 continuation through taskless waypoints, per-leg warp). A waypoint may carry
-an on-arrival `WaypointTask` (colonize/transfer/invade) — executed in
-`TurnProcessor.process_waypoint_tasks` after movement, before combat, by
-replaying the matching order handler; standalone immediate
-colonize/transfer/invade orders still work too. Combat: torpedo accuracy is
+an on-arrival `WaypointTask` (colonize/transfer/invade/remote_mine) —
+executed in `TurnProcessor.process_waypoint_tasks` after movement, before
+combat, by replaying the matching order handler; the standalone immediate
+orders still work too. Combat: torpedo accuracy is
 an expected-value multiplier (no per-shot rolls); no per-component battle
 damage; disengaging tokens withhold fire while fleeing; no 10×10 tactical
 board yet (M5's battle log is VCR-ready). Planetary warfare: bombing is a

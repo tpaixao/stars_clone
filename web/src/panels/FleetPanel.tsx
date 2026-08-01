@@ -262,16 +262,22 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                     wpPlanet.owner_id != null &&
                     wpPlanet.owner_id !== view.player_id &&
                     cargo.colonists > 0;
+                  const canMine =
+                    wpPlanet != null &&
+                    wpPlanet.owner_id == null &&
+                    hasMiningRobots;
                   const taskValue =
                     wp.task?.kind === "colonize"
                       ? "colonize"
                       : wp.task?.kind === "invade"
                         ? "invade"
-                        : wp.task?.kind === "transfer"
-                          ? wp.task.colonists > 0
-                            ? "load"
-                            : "unload"
-                          : "";
+                        : wp.task?.kind === "remote_mine"
+                          ? "remote_mine"
+                          : wp.task?.kind === "transfer"
+                            ? wp.task.colonists > 0
+                              ? "load"
+                              : "unload"
+                            : "";
                   const onTask = (value: string) => {
                     const planetId = wpPlanet?.id ?? 0;
                     let task: WaypointTask | null = null;
@@ -311,6 +317,15 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                         germanium: 0,
                         colonists: cargo.colonists,
                       };
+                    } else if (value === "remote_mine") {
+                      task = {
+                        kind: "remote_mine",
+                        planet_id: planetId,
+                        ironium: 0,
+                        boranium: 0,
+                        germanium: 0,
+                        colonists: 0,
+                      };
                     }
                     dispatch({
                       type: "stage_waypoint_task",
@@ -334,7 +349,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                       >
                         ✕
                       </button>
-                      {(canColonize || canTransfer || canInvade) && (
+                      {(canColonize || canTransfer || canInvade || canMine) && (
                         <select
                           value={taskValue}
                           onChange={(e) => onTask(e.target.value)}
@@ -352,6 +367,11 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                           )}
                           {canInvade && (
                             <option value="invade">Invade on arrival</option>
+                          )}
+                          {canMine && (
+                            <option value="remote_mine">
+                              Start mining on arrival
+                            </option>
                           )}
                         </select>
                       )}

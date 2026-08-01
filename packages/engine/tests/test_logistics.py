@@ -5,11 +5,11 @@ import pytest
 
 from stars.engine import minefields, racewizard, rules, shipyard
 from stars.engine.game import create_new_game
-from stars.engine.mining import mine_yield
+from stars.engine.mining import mine_yield, process_remote_mining
 from stars.engine.scanner import Scanner
 from stars.engine.turn import TurnProcessor
 from stars.io.serializer import Serializer
-from stars.models.fleet import Fleet, Ship
+from stars.models.fleet import Fleet, Ship, Waypoint, WaypointTask
 from stars.models.minefield import Minefield
 from stars.models.orders import (
     DetonateMinefieldsOrder,
@@ -393,11 +393,51 @@ class TestRemoteMining:
 
         # The mining phase alone, so the planet's own colonist mining
         # (which runs in the economy phase) cannot muddy the result.
-        from stars.engine.mining import process_remote_mining
-
         process_remote_mining(game)
 
         assert target.surface_ironium == before
+
+    def test_remote_mine_waypoint_task_digs_on_arrival(self):
+        """Fly-and-mine in one order: the robots work the turn they land."""
+        game, alice, bob = make_game()
+        target = next(
+            p
+            for p in game.galaxy.planets
+            if p.owner_id is None and p.ironium > 30
+        )
+        target.surface_ironium = 0
+        home = game.galaxy.get_planet(alice.home_world_id)
+        design = self.miner(game)
+        fleet = add_fleet(game, alice, design, home.x, home.y)
+        fleet.waypoints = [
+            Waypoint(
+                target.x,
+                target.y,
+                warp_speed=5,
+                task=WaypointTask(kind="remote_mine", planet_id=target.id),
+            )
+        ]
+
+        processor = TurnProcessor(game)
+        for _ in range(12):
+            processor.process_full_turn([])
+            if fleet.remote_mining:
+                break
+
+        assert fleet.remote_mining
+        # Mining runs after the waypoint phase, so ore lands the same turn
+        assert target.surface_ironium > 0
+        assert any(e.kind == "remote_mining" for e in game.events)
+
+    def test_idle_miner_says_so(self):
+        game, alice, bob = make_game()
+        home = game.galaxy.get_planet(alice.home_world_id)  # inhabited
+        fleet = add_fleet(game, alice, self.miner(game), home.x, home.y)
+        fleet.remote_mining = True
+
+        process_remote_mining(game)
+
+        assert any(e.kind == "mining_idle" for e in game.events)
 
     def test_order_requires_robots(self):
         game, alice, bob = make_game()

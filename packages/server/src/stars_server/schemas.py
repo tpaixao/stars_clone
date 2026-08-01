@@ -83,7 +83,7 @@ class PlanetView(BaseModel):
 
 
 class WaypointTask(BaseModel):
-    kind: Literal["colonize", "transfer", "invade"]
+    kind: Literal["colonize", "transfer", "invade", "remote_mine"]
     planet_id: int = 0
     ironium: int = 0
     boranium: int = 0

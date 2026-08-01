@@ -125,10 +125,13 @@ class ShipDesign:
 class WaypointTask:
     """A task a fleet performs on reaching a waypoint.
 
-    ``kind`` is ``"colonize"`` or ``"transfer"``. ``planet_id`` is the planet
-    acted on at the waypoint. For transfers the cargo fields use the same sign
-    convention as :class:`TransferCargoOrder`: positive loads from planet to
-    fleet, negative unloads.
+    ``kind`` is ``"colonize"``, ``"transfer"``, ``"invade"``, or
+    ``"remote_mine"``. ``planet_id`` is the planet acted on at the
+    waypoint. For transfers the cargo fields use the same sign convention
+    as :class:`TransferCargoOrder`: positive loads from planet to fleet,
+    negative unloads; invasions read ``colonists`` as the landing force.
+    ``remote_mine`` needs no payload — it switches the fleet's robots on
+    for the world it just reached.
     """
 
     kind: str

@@ -991,11 +991,12 @@ class TurnProcessor:
     ) -> None:
         """Execute the tasks of waypoints reached this turn.
 
-        Each task is replayed through the existing colonize/transfer handler
-        pair (so movement/economy/combat never learn about tasks). A task that
-        no longer validates on arrival — e.g. the planet was colonized by a
-        rival first — emits a ``waypoint_task_failed`` event so the player hears
-        why, and leaves the fleet otherwise intact.
+        Each task is replayed through the handler pair of the equivalent
+        standalone order (so movement/economy/combat never learn about
+        tasks). A task that no longer validates on arrival — e.g. the
+        planet was colonized by a rival first — emits a
+        ``waypoint_task_failed`` event so the player hears why, and leaves
+        the fleet otherwise intact.
         """
         for fleet, task in arrivals:
             # The fleet may have been consumed by an earlier colonize task.
@@ -1023,6 +1024,15 @@ class TurnProcessor:
                     colonists=task.colonists,
                 )
                 validate, execute = self.validate_invade_order, self._exec_invade
+            elif task.kind == "remote_mine":
+                # Switches mining on for the world just reached; the mining
+                # phase runs later this turn, so the robots start digging
+                # on arrival rather than a turn later.
+                order = RemoteMineOrder(fleet_id=fleet.id, active=True)
+                validate, execute = (
+                    self.validate_remote_mine_order,
+                    self._exec_remote_mine,
+                )
             else:
                 continue
 
