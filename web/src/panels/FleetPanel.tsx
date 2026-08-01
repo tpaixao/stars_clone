@@ -65,6 +65,26 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const hasMineLayer = fleet.ships.some(
     (s) => (designs.get(s.design_id)?.mine_laying ?? 0) > 0,
   );
+  const mineKind = fleet.ships
+    .map((s) => designs.get(s.design_id))
+    .find((d) => (d?.mine_laying ?? 0) > 0)?.mine_type;
+  const hasMiningRobots = fleet.ships.some(
+    (s) => (designs.get(s.design_id)?.mining_rate ?? 0) > 0,
+  );
+  const miningRate = fleet.ships.reduce(
+    (sum, s) => sum + (designs.get(s.design_id)?.mining_rate ?? 0),
+    0,
+  );
+  const stagedMining = stagedOrders.find(
+    (o) => o.type === "remote_mine" && o.fleet_id === fleet.id,
+  );
+  const mining =
+    stagedMining?.type === "remote_mine"
+      ? stagedMining.active
+      : fleet.remote_mining;
+  const stagedScrap = stagedOrders.find(
+    (o) => o.type === "scrap" && o.fleet_id === fleet.id,
+  );
 
   // Co-located planets
   const at = (px: number, py: number) =>
@@ -549,8 +569,54 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
               </button>
               <p className="muted">
                 {laying
-                  ? "Deposits mines each turn while stationary."
-                  : "Hold position to build a minefield."}
+                  ? `Deposits ${(mineKind ?? "standard").replace("_", " ")} mines each turn while stationary.`
+                  : `Hold position to build a ${(mineKind ?? "standard").replace("_", " ")} minefield.`}
+              </p>
+            </>
+          )}
+
+          {hasMiningRobots && (
+            <>
+              <h4>Remote mining</h4>
+              <button
+                onClick={() =>
+                  dispatch({
+                    type: "stage_remote_mine",
+                    fleetId: fleet.id,
+                    active: !mining,
+                  })
+                }
+              >
+                {mining ? "Stop mining" : `Mine here (${miningRate} kT/turn)`}
+              </button>
+              <p className="muted">
+                Robots dig uninhabited worlds only; the ore piles up on the
+                surface for a freighter to collect.
+              </p>
+            </>
+          )}
+
+          {atOwnPlanet && (
+            <>
+              <h4>Scrap</h4>
+              <button
+                disabled={stagedScrap != null}
+                onClick={() =>
+                  dispatch({
+                    type: "stage_scrap",
+                    fleetId: fleet.id,
+                    planetId: atOwnPlanet.id,
+                  })
+                }
+              >
+                {stagedScrap
+                  ? "✓ Scrapping staged"
+                  : `Scrap at ${atOwnPlanet.name}`}
+              </button>
+              <p className="muted">
+                {atOwnPlanet.starbase != null
+                  ? "The starbase dismantles hulls properly — a better mineral return."
+                  : "Without a starbase, much of the hull is lost."}
               </p>
             </>
           )}

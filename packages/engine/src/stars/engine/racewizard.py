@@ -20,12 +20,15 @@ POINT_BUDGET = 100
 
 # Implemented traits only: a trait becomes selectable when its behavior
 # ships with its host feature (see CLAUDE.md roadmap). JOAT is the neutral
-# default; IFE = Improved Fuel Efficiency (15% less fuel, +1 propulsion);
-# TT = Total Terraforming (extra terraform clicks per axis + 30% cheaper
-# terraforming — see engine/economy.py).
-PRTS = ("JOAT",)
+# default; SD = Space Demolition (double mine-laying rate + can detonate
+# its own standard fields — see engine/minefields.py); IFE = Improved Fuel
+# Efficiency (15% less fuel, +1 propulsion); TT = Total Terraforming (extra
+# terraform clicks per axis + 30% cheaper terraforming — engine/economy.py).
+PRTS = ("JOAT", "SD")
 LRTS = ("IFE", "TT")
 
+PRT_COSTS = {"JOAT": 0, "SD": 25}
+PRT_STARTING_TECH = {"SD": {"construction": 2}}
 LRT_COSTS = {"IFE": 15, "TT": 20}
 LRT_STARTING_TECH = {"IFE": {"propulsion": 1}}
 
@@ -59,6 +62,8 @@ RESEARCH_MULT_OPTIONS = {0.5: 26, 0.75: 13, 1.0: 0, 1.25: -9, 1.5: -16}
 def starting_tech(race: Race) -> dict:
     """Tech levels a race begins with, derived from its traits."""
     tech: dict = {}
+    for field, level in PRT_STARTING_TECH.get(race.prt, {}).items():
+        tech[field] = max(tech.get(field, 0), level)
     for lrt in sorted(race.lrts):
         for field, level in LRT_STARTING_TECH.get(lrt, {}).items():
             tech[field] = max(tech.get(field, 0), level)
@@ -106,6 +111,7 @@ def race_cost(race: Race) -> int:
         cost += RESEARCH_MULT_OPTIONS.get(mult, 0)
 
     # Traits.
+    cost += PRT_COSTS.get(race.prt, 0)
     for lrt in race.lrts:
         cost += LRT_COSTS.get(lrt, 0)
 

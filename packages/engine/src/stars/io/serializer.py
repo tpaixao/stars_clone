@@ -30,6 +30,9 @@ from ..models.orders import (
     TransferCargoOrder,
     TransferBetweenFleetsOrder,
     LayMinesOrder,
+    RemoteMineOrder,
+    ScrapFleetOrder,
+    DetonateMinefieldsOrder,
     GateJumpOrder,
     InvadeOrder,
     SetBattlePlanOrder,
@@ -221,6 +224,7 @@ class Serializer:
             "ships": [self.ship_to_dict(s) for s in fleet.ships],
             "waypoints": [self._waypoint_to_dict(w) for w in fleet.waypoints],
             "laying_mines": fleet.laying_mines,
+            "remote_mining": fleet.remote_mining,
             "battle_plan": {
                 "tactic": fleet.battle_plan.tactic,
                 "primary_target": fleet.battle_plan.primary_target,
@@ -245,6 +249,7 @@ class Serializer:
             ships=[self.dict_to_ship(s) for s in data.get("ships", [])],
             waypoints=self._waypoints_from_dict(data),
             laying_mines=data.get("laying_mines", False),
+            remote_mining=data.get("remote_mining", False),
             battle_plan=self._battle_plan_from_dict(data.get("battle_plan")),
         )
 
@@ -430,6 +435,9 @@ class Serializer:
             "torpedo_accuracy": design.torpedo_accuracy,
             "computer_bonus": design.computer_bonus,
             "jammer_penalty": design.jammer_penalty,
+            "penetrating_range": design.penetrating_range,
+            "cloak": design.cloak,
+            "tachyon": design.tachyon,
             "initiative": design.initiative,
             "weapons": [
                 {
@@ -445,6 +453,8 @@ class Serializer:
             "cargo_capacity": design.cargo_capacity,
             "is_colonizer": design.is_colonizer,
             "mine_laying": design.mine_laying,
+            "mine_type": design.mine_type,
+            "mining_rate": design.mining_rate,
             "bomb_kill_pct": design.bomb_kill_pct,
             "bomb_smart_pct": design.bomb_smart_pct,
             "bomb_min_kill": design.bomb_min_kill,
@@ -486,6 +496,9 @@ class Serializer:
             torpedo_accuracy=data.get("torpedo_accuracy", 0.0),
             computer_bonus=data.get("computer_bonus", 0.0),
             jammer_penalty=data.get("jammer_penalty", 0.0),
+            penetrating_range=data.get("penetrating_range", 0.0),
+            cloak=data.get("cloak", 0.0),
+            tachyon=data.get("tachyon", 0.0),
             initiative=data.get("initiative", 0),
             # Pre-M5 dicts have no weapons list; ShipDesign.batteries()
             # backfills from the beam/torpedo aggregates at combat time.
@@ -503,6 +516,8 @@ class Serializer:
             cargo_capacity=data.get("cargo_capacity", 0),
             is_colonizer=data.get("is_colonizer", False),
             mine_laying=data.get("mine_laying", 0),
+            mine_type=data.get("mine_type", "standard"),
+            mining_rate=data.get("mining_rate", 0),
             bomb_kill_pct=data.get("bomb_kill_pct", 0.0),
             bomb_smart_pct=data.get("bomb_smart_pct", 0.0),
             bomb_min_kill=data.get("bomb_min_kill", 0),
@@ -562,9 +577,14 @@ class Serializer:
             "scanner_range": comp.scanner_range,
             "computer_bonus": comp.computer_bonus,
             "jammer_penalty": comp.jammer_penalty,
+            "penetrating_range": comp.penetrating_range,
+            "cloak": comp.cloak,
+            "tachyon": comp.tachyon,
             "cargo": comp.cargo,
             "is_colonizer": comp.is_colonizer,
             "mine_laying": comp.mine_laying,
+            "mine_type": comp.mine_type,
+            "mining_rate": comp.mining_rate,
             "bomb_kill_pct": comp.bomb_kill_pct,
             "bomb_min_kill": comp.bomb_min_kill,
             "bomb_installations": comp.bomb_installations,
@@ -677,6 +697,7 @@ class Serializer:
             "x": minefield.x,
             "y": minefield.y,
             "num_mines": minefield.num_mines,
+            "kind": minefield.kind,
         }
 
     def dict_to_minefield(self, data: Dict[str, Any]) -> Minefield:
@@ -687,6 +708,7 @@ class Serializer:
             x=data["x"],
             y=data["y"],
             num_mines=data["num_mines"],
+            kind=data.get("kind", "standard"),
         )
 
     # --- Game State ---
@@ -844,6 +866,20 @@ class Serializer:
                 "fleet_id": order.fleet_id,
                 "active": order.active,
             }
+        elif isinstance(order, RemoteMineOrder):
+            return {
+                "type": "remote_mine",
+                "fleet_id": order.fleet_id,
+                "active": order.active,
+            }
+        elif isinstance(order, ScrapFleetOrder):
+            return {
+                "type": "scrap",
+                "fleet_id": order.fleet_id,
+                "planet_id": order.planet_id,
+            }
+        elif isinstance(order, DetonateMinefieldsOrder):
+            return {"type": "detonate_minefields"}
         elif isinstance(order, GateJumpOrder):
             return {
                 "type": "gate_jump",
@@ -945,6 +981,18 @@ class Serializer:
                 fleet_id=data["fleet_id"],
                 active=data.get("active", True),
             )
+        elif order_type == "remote_mine":
+            return RemoteMineOrder(
+                fleet_id=data["fleet_id"],
+                active=data.get("active", True),
+            )
+        elif order_type == "scrap":
+            return ScrapFleetOrder(
+                fleet_id=data["fleet_id"],
+                planet_id=data["planet_id"],
+            )
+        elif order_type == "detonate_minefields":
+            return DetonateMinefieldsOrder()
         elif order_type == "gate_jump":
             return GateJumpOrder(
                 fleet_id=data["fleet_id"],
@@ -1022,7 +1070,7 @@ class Serializer:
         """
         from ..engine.economy import mining_rates, planet_resources
         from ..engine.habitability import habitability
-        from ..engine.minefields import minefield_radius
+        from ..engine.minefields import mine_rules, minefield_radius
         from ..engine.planetary import defense_coverage
         from ..engine.research import cost_for_level, field_cost_multiplier
 
@@ -1037,7 +1085,17 @@ class Serializer:
             f for f in scan_result.visible_fleets if f.owner_id != player_id
         ]
 
-        def planet_view(planet: Planet, redact_dynamic: bool = False) -> Dict[str, Any]:
+        def planet_view(planet: Planet, detail: str = "full") -> Dict[str, Any]:
+            """One planet at one of three intel levels (M7).
+
+            ``full``    — own planets, and scanned planets a penetrating
+                          scanner reaches: everything.
+            ``surface`` — scanned normally: who owns it, how many live
+                          there, whether a starbase guards it; the
+                          internals (installations, stockpiles, build
+                          queue) stay secret without a penetrating scan.
+            ``survey``  — remembered but out of range: static survey only.
+            """
             d = self.planet_to_dict(planet)
             d["hab"] = habitability(player.race, planet) if player else 0
             owner = game.get_player(planet.owner_id) if planet.owner_id else None
@@ -1051,21 +1109,24 @@ class Serializer:
                 if planet.owner_id == player_id
                 else 0.0
             )
-            if redact_dynamic:
-                # Out-of-scanner-range planets show only static survey data
-                d["owner_id"] = None
-                d["population"] = 0
+            d["detail"] = detail
+            if detail in ("surface", "survey"):
+                # Installations and logistics need a penetrating scanner
                 d["mines"] = 0
                 d["factories"] = 0
                 d["defenses"] = 0
-                d["has_stargate"] = False
-                d["starbase"] = None
                 d["surface_ironium"] = 0
                 d["surface_boranium"] = 0
                 d["surface_germanium"] = 0
                 d["production_queue"] = []
                 d["resources_per_turn"] = 0
                 d["mining_per_turn"] = {"ironium": 0, "boranium": 0, "germanium": 0}
+            if detail == "survey":
+                # Out-of-scanner-range planets show only static survey data
+                d["owner_id"] = None
+                d["population"] = 0
+                d["has_stargate"] = False
+                d["starbase"] = None
             return d
 
         def design_view(design: ShipDesign) -> Optional[Dict[str, Any]]:
@@ -1199,14 +1260,26 @@ class Serializer:
             ],
             "my_planets": [planet_view(p) for p in my_planets],
             "my_fleets": [self.fleet_to_dict(f) for f in my_fleets],
-            "scanned_planets": [planet_view(p) for p in scanned_planets],
+            # Scanned worlds read at "surface" detail unless a penetrating
+            # scanner is close enough to see inside them
+            "scanned_planets": [
+                planet_view(
+                    p,
+                    detail=(
+                        "full"
+                        if p.id in scan_result.penetrating_planet_ids
+                        else "surface"
+                    ),
+                )
+                for p in scanned_planets
+            ],
             # Enemy fleets reveal their current heading but not their full
             # planned route (the waypoint list is redacted).
             "scanned_fleets": [enemy_fleet_view(f) for f in scanned_fleets],
             # Previously explored planets currently out of scanner range
             # (static survey data only)
             "known_planets": [
-                planet_view(p, redact_dynamic=True)
+                planet_view(p, detail="survey")
                 for p in game.galaxy.planets
                 if player
                 and p.id in player.known_planets
@@ -1216,7 +1289,10 @@ class Serializer:
             "minefields": [
                 {
                     **self.minefield_to_dict(m),
-                    "radius": minefield_radius(m.num_mines),
+                    "radius": minefield_radius(m.num_mines, m.kind),
+                    # Clients need the per-kind safe warp to route around
+                    # fields without duplicating the rules table
+                    "safe_warp": mine_rules(m.kind)["safe_warp"],
                 }
                 for m in scan_result.visible_minefields
             ],

@@ -595,3 +595,53 @@ class TestResearchLadder:
         view = make_view(my_planets=[home], tech_levels=levels, research_field="none")
         # then biotechnology, which gates terraforming and smart bombs
         assert orders_of_type(compute_orders(view), "research")[0]["field"] == "biotechnology"
+
+
+class TestMinefieldAvoidance:
+    """M7: each field kind carries its own safe warp in the view."""
+
+    def _view_with_field(self, **field):
+        home = make_planet(1, x=10, y=10, owner_id=1, population=250_000)
+        target = make_planet(7, x=90, y=10, hab=90)
+        base = {
+            "id": 1,
+            "owner_id": 2,
+            "x": 50,
+            "y": 10,
+            "num_mines": 400,
+            "kind": "standard",
+            "radius": 20.0,
+            "safe_warp": 4,
+        }
+        base.update(field)
+        return make_view(
+            my_planets=[home],
+            # A light load, so fuel never becomes the binding limit and the
+            # warp we observe is the minefield clamp
+            my_fleets=[make_fleet(3, design_id=2, x=10, y=10, colonists=100)],
+            scanned_planets=[target],
+            minefields=[base],
+        )
+
+    def test_slows_to_the_field_kinds_safe_warp(self):
+        doc = compute_orders(self._view_with_field())
+        move = orders_of_type(doc, "move")[0]
+        assert move["waypoints"][0]["warp_speed"] == 4
+
+        # A speed trap on the same path forces a slower crawl
+        doc = compute_orders(
+            self._view_with_field(kind="speed_trap", safe_warp=2)
+        )
+        move = orders_of_type(doc, "move")[0]
+        assert move["waypoints"][0]["warp_speed"] == 2
+
+    def test_ignores_own_and_distant_fields(self):
+        doc = compute_orders(self._view_with_field(owner_id=1, safe_warp=1))
+        move = orders_of_type(doc, "move")[0]
+        assert move["waypoints"][0]["warp_speed"] > 1
+
+        doc = compute_orders(
+            self._view_with_field(y=500, kind="speed_trap", safe_warp=2)
+        )
+        move = orders_of_type(doc, "move")[0]
+        assert move["waypoints"][0]["warp_speed"] > 2

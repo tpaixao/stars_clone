@@ -337,8 +337,34 @@ export function ShipDesigner({
                 </span>
                 <span>
                   scanner {stats.scanner_range} · warp eff {stats.warp_efficiency}
+                  {(stats.penetrating_range ?? 0) > 0
+                    ? ` · penetrating ${stats.penetrating_range}`
+                    : ""}
                   {stats.is_colonizer ? " · colonizer" : ""}
                 </span>
+                {((stats.cloak ?? 0) > 0 ||
+                  (stats.tachyon ?? 0) > 0 ||
+                  (stats.mining_rate ?? 0) > 0 ||
+                  (stats.mine_laying ?? 0) > 0 ||
+                  (stats.bomb_kill_pct ?? 0) + (stats.bomb_smart_pct ?? 0) > 0) && (
+                  <span>
+                    {(stats.cloak ?? 0) > 0
+                      ? `cloak ${Math.round((stats.cloak ?? 0) * 100)}% · `
+                      : ""}
+                    {(stats.tachyon ?? 0) > 0
+                      ? `tachyon ${Math.round((stats.tachyon ?? 0) * 100)}% · `
+                      : ""}
+                    {(stats.mining_rate ?? 0) > 0
+                      ? `mining ${stats.mining_rate} kT/turn · `
+                      : ""}
+                    {(stats.mine_laying ?? 0) > 0
+                      ? `lays ${stats.mine_laying} ${(stats.mine_type ?? "standard").replace("_", " ")} mines/turn · `
+                      : ""}
+                    {(stats.bomb_kill_pct ?? 0) + (stats.bomb_smart_pct ?? 0) > 0
+                      ? `bombs ${(((stats.bomb_kill_pct ?? 0) + (stats.bomb_smart_pct ?? 0)) * 100).toFixed(1)}%/turn`
+                      : ""}
+                  </span>
+                )}
                 <span>
                   cost {stats.cost_resources} res · {stats.cost_ironium} Fe ·{" "}
                   {stats.cost_boranium} Bo · {stats.cost_germanium} Ge

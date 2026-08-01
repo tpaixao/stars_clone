@@ -49,6 +49,12 @@ class ShipDesign:
     torpedo_accuracy: float = 0.0  # best fitted torpedo's base accuracy
     computer_bonus: float = 0.0  # best fitted battle computer
     jammer_penalty: float = 0.0  # best fitted jammer
+    # Intel (M7): penetrating scanning sees planet details past normal
+    # range; cloak shrinks enemy scanner ranges against this ship, and
+    # tachyon detectors shrink enemy cloaks back.
+    penetrating_range: float = 0.0
+    cloak: float = 0.0
+    tachyon: float = 0.0
     # Firing order: higher-initiative tokens shoot first each round
     initiative: int = 0
     # Weapons grouped by (kind, range) class; empty on pre-M5 designs
@@ -60,6 +66,8 @@ class ShipDesign:
     cargo_capacity: int = 0
     is_colonizer: bool = False
     mine_laying: int = 0  # mines deposited per turn while laying
+    mine_type: str = "standard"  # kind of field this design's dispensers lay
+    mining_rate: int = 0  # kT of ore dug per turn while remote mining
     # Bombing aggregates (M6): population kill fraction per run (normal /
     # smart channels), minimum colonists killed, installations destroyed.
     bomb_kill_pct: float = 0.0
@@ -173,6 +181,9 @@ class Fleet:
     waypoints: List[Waypoint] = field(default_factory=list)
     # When True and stationary, the fleet deposits mines every turn.
     laying_mines: bool = False
+    # When True and stationary over an uninhabited planet, the fleet's
+    # mining robots dig ore onto that planet's surface every turn.
+    remote_mining: bool = False
     # How this fleet behaves in combat (persists until changed by order).
     battle_plan: BattlePlan = field(default_factory=BattlePlan)
 
@@ -231,6 +242,44 @@ class Fleet:
         return max(
             designs.get(ship.design_id, ShipDesign(0, "default")).scanner_range
             for ship in self.ships
+        )
+
+    def get_penetrating_range(self, designs: Dict[int, ShipDesign]) -> float:
+        """Best penetrating-scanner range in the fleet."""
+        if not self.ships:
+            return 0.0
+        return max(
+            designs.get(ship.design_id, ShipDesign(0, "default")).penetrating_range
+            for ship in self.ships
+        )
+
+    def get_tachyon(self, designs: Dict[int, ShipDesign]) -> float:
+        """Best tachyon-detector strength in the fleet."""
+        if not self.ships:
+            return 0.0
+        return max(
+            designs.get(ship.design_id, ShipDesign(0, "default")).tachyon
+            for ship in self.ships
+        )
+
+    def get_cloak(self, designs: Dict[int, ShipDesign]) -> float:
+        """Fleet cloaking: the WEAKEST ship sets it.
+
+        Cloaking hides a fleet as a whole, so one uncloaked hull travelling
+        along gives the whole group away.
+        """
+        if not self.ships:
+            return 0.0
+        return min(
+            designs.get(ship.design_id, ShipDesign(0, "default")).cloak
+            for ship in self.ships
+        )
+
+    def get_mining_rate(self, designs: Dict[int, ShipDesign]) -> int:
+        """Total kT of ore the fleet's robots dig per turn."""
+        return sum(
+            designs.get(s.design_id, ShipDesign(0, "default")).mining_rate
+            for s in self.ships
         )
 
     def consume_fuel(self, amount: int) -> None:

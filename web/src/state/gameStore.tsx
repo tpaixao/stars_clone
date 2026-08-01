@@ -74,6 +74,9 @@ export type Action =
   | { type: "stage_colonize"; fleetId: number; planetId: number }
   | { type: "stage_invade"; fleetId: number; planetId: number; colonists: number }
   | { type: "stage_lay_mines"; fleetId: number; active: boolean }
+  | { type: "stage_remote_mine"; fleetId: number; active: boolean }
+  | { type: "stage_scrap"; fleetId: number; planetId: number }
+  | { type: "stage_detonate" }
   | { type: "stage_gate_jump"; fleetId: number; targetPlanetId: number }
   | {
       type: "stage_battle_plan";
@@ -314,6 +317,37 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
             player_id: action.playerId,
             stance: action.stance,
           },
+        ),
+      };
+    case "stage_remote_mine":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "remote_mine" && o.fleet_id === action.fleetId,
+          { type: "remote_mine", fleet_id: action.fleetId, active: action.active },
+        ),
+      };
+    case "stage_scrap":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "scrap" && o.fleet_id === action.fleetId,
+          {
+            type: "scrap",
+            fleet_id: action.fleetId,
+            planet_id: action.planetId,
+          },
+        ),
+      };
+    case "stage_detonate":
+      return {
+        ...state,
+        stagedOrders: replaceOrAdd(
+          state.stagedOrders,
+          (o) => o.type === "detonate_minefields",
+          { type: "detonate_minefields" },
         ),
       };
     case "stage_gate_jump":

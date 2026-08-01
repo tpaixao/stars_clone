@@ -101,6 +101,17 @@ export function PlanetPanel({ planet }: { planet: PlanetView }) {
         {mine && <span className="tag">yours</span>}
         {!mine && planet.owner_id != null && <span className="tag enemy">enemy</span>}
       </h3>
+      {planet.detail === "surface" && (
+        <p className="muted">
+          Scanned from afar — a penetrating scanner in range would reveal
+          what is built here.
+        </p>
+      )}
+      {planet.detail === "survey" && (
+        <p className="muted">
+          Out of scanner range: last survey data only.
+        </p>
+      )}
       <table className="stats">
         <tbody>
           <tr><td>Habitability</td><td>{planet.hab}%</td></tr>

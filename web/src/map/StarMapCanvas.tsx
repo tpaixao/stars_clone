@@ -95,7 +95,9 @@ export function StarMapCanvas() {
       }
     }
 
-    // Minefields (drawn under planets/fleets): own teal, enemy red
+    // Minefields (drawn under planets/fleets): own teal, enemy red.
+    // The kind is labelled at the centre so a speed trap (which catches
+    // fleets a standard field would let past) is not mistaken for one.
     for (const m of view.minefields ?? []) {
       const own = m.owner_id === view.player_id;
       drawCircle(
@@ -107,6 +109,14 @@ export function StarMapCanvas() {
         own ? COLORS.mineOwn : COLORS.mineEnemy,
         own ? COLORS.mineOwnEdge : COLORS.mineEnemyEdge,
       );
+      if ((m.kind ?? "standard") !== "standard") {
+        const [sx, sy] = worldToScreen(t, m.x, m.y);
+        ctx.fillStyle = own ? COLORS.mineOwnEdge : COLORS.mineEnemyEdge;
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(m.kind === "heavy" ? "heavy" : "speed trap", sx, sy - 4);
+        ctx.textAlign = "left";
+      }
     }
 
     // Planets: known (faint), scanned, own

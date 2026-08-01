@@ -435,6 +435,21 @@ export interface components {
              */
             jammer_penalty: number;
             /**
+             * Penetrating Range
+             * @default 0
+             */
+            penetrating_range: number;
+            /**
+             * Cloak
+             * @default 0
+             */
+            cloak: number;
+            /**
+             * Tachyon
+             * @default 0
+             */
+            tachyon: number;
+            /**
              * Cargo
              * @default 0
              */
@@ -449,6 +464,16 @@ export interface components {
              * @default 0
              */
             mine_laying: number;
+            /**
+             * Mine Type
+             * @default
+             */
+            mine_type: string;
+            /**
+             * Mining Rate
+             * @default 0
+             */
+            mining_rate: number;
             /**
              * Bomb Kill Pct
              * @default 0
@@ -592,6 +617,21 @@ export interface components {
              */
             jammer_penalty: number;
             /**
+             * Penetrating Range
+             * @default 0
+             */
+            penetrating_range: number;
+            /**
+             * Cloak
+             * @default 0
+             */
+            cloak: number;
+            /**
+             * Tachyon
+             * @default 0
+             */
+            tachyon: number;
+            /**
              * Initiative
              * @default 0
              */
@@ -640,6 +680,17 @@ export interface components {
              * @default 0
              */
             mine_laying: number;
+            /**
+             * Mine Type
+             * @default standard
+             * @enum {string}
+             */
+            mine_type: "standard" | "heavy" | "speed_trap";
+            /**
+             * Mining Rate
+             * @default 0
+             */
+            mining_rate: number;
             /** Cost Resources */
             cost_resources: number;
             /** Cost Ironium */
@@ -710,6 +761,21 @@ export interface components {
              */
             jammer_penalty: number;
             /**
+             * Penetrating Range
+             * @default 0
+             */
+            penetrating_range: number;
+            /**
+             * Cloak
+             * @default 0
+             */
+            cloak: number;
+            /**
+             * Tachyon
+             * @default 0
+             */
+            tachyon: number;
+            /**
              * Initiative
              * @default 0
              */
@@ -758,6 +824,17 @@ export interface components {
              * @default 0
              */
             mine_laying: number;
+            /**
+             * Mine Type
+             * @default standard
+             * @enum {string}
+             */
+            mine_type: "standard" | "heavy" | "speed_trap";
+            /**
+             * Mining Rate
+             * @default 0
+             */
+            mining_rate: number;
             /** Cost Resources */
             cost_resources: number;
             /** Cost Ironium */
@@ -772,6 +849,17 @@ export interface components {
             };
             /** Available */
             available: boolean;
+        };
+        /**
+         * DetonateMinefieldsOrderIn
+         * @description Blow this player's own standard minefields (Space Demolition only).
+         */
+        DetonateMinefieldsOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "detonate_minefields";
         };
         /** EventView */
         EventView: {
@@ -852,6 +940,11 @@ export interface components {
              * @default false
              */
             laying_mines: boolean;
+            /**
+             * Remote Mining
+             * @default false
+             */
+            remote_mining: boolean;
             battle_plan?: components["schemas"]["BattlePlanModel"] | null;
             /** Destination X */
             destination_x?: number | null;
@@ -1037,8 +1130,19 @@ export interface components {
             y: number;
             /** Num Mines */
             num_mines: number;
+            /**
+             * Kind
+             * @default standard
+             * @enum {string}
+             */
+            kind: "standard" | "heavy" | "speed_trap";
             /** Radius */
             radius: number;
+            /**
+             * Safe Warp
+             * @default 4
+             */
+            safe_warp: number;
         };
         /** MoveOrderIn */
         MoveOrderIn: {
@@ -1083,7 +1187,7 @@ export interface components {
              * Orders
              * @default []
              */
-            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["InvadeOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
+            orders: (components["schemas"]["MoveOrderIn"] | components["schemas"]["SplitOrderIn"] | components["schemas"]["MergeOrderIn"] | components["schemas"]["ColonizeOrderIn"] | components["schemas"]["TransferOrderIn"] | components["schemas"]["FleetTransferOrderIn"] | components["schemas"]["LayMinesOrderIn"] | components["schemas"]["RemoteMineOrderIn"] | components["schemas"]["ScrapOrderIn"] | components["schemas"]["DetonateMinefieldsOrderIn"] | components["schemas"]["GateJumpOrderIn"] | components["schemas"]["InvadeOrderIn"] | components["schemas"]["BattlePlanOrderIn"] | components["schemas"]["RelationOrderIn"] | components["schemas"]["ProductionOrderIn"] | components["schemas"]["ResearchOrderIn"] | components["schemas"]["CreateDesignOrderIn"] | components["schemas"]["DeleteDesignOrderIn"])[];
         };
         /** PlanetView */
         PlanetView: {
@@ -1198,6 +1302,12 @@ export interface components {
              * @default 0
              */
             defense_coverage: number;
+            /**
+             * Detail
+             * @default full
+             * @enum {string}
+             */
+            detail: "full" | "surface" | "survey";
         };
         /** PlayerMeta */
         PlayerMeta: {
@@ -1543,6 +1653,24 @@ export interface components {
              */
             stance: "friend" | "neutral" | "enemy";
         };
+        /**
+         * RemoteMineOrderIn
+         * @description Toggle robot mining of the uninhabited planet the fleet orbits.
+         */
+        RemoteMineOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "remote_mine";
+            /** Fleet Id */
+            fleet_id: number;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
         /** ResearchOrderIn */
         ResearchOrderIn: {
             /**
@@ -1560,6 +1688,21 @@ export interface components {
              * @default 15
              */
             budget_pct: number;
+        };
+        /**
+         * ScrapOrderIn
+         * @description Scrap a fleet at an owned planet, recovering minerals.
+         */
+        ScrapOrderIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "scrap";
+            /** Fleet Id */
+            fleet_id: number;
+            /** Planet Id */
+            planet_id: number;
         };
         /** ShipView */
         ShipView: {

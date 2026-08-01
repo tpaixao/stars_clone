@@ -54,8 +54,26 @@ COLONISTS_PER_KT = 100  # colonists per kT of cargo space
 FUEL_COST_DIVISOR = 25000
 IFE_FUEL_FACTOR = 0.85  # IFE races burn 15% less fuel
 
-# --- Scanning ---
+# --- Scanning & intel ---
 PLANET_SCANNER_RANGE = 50.0  # flat scan range in LY from any populated planet
+# Cloaking (M7): a scanner's effective range against a fleet is multiplied
+# by (1 - effective cloak), where effective cloak = fleet cloak - the
+# scanner's tachyon strength, clamped to this ceiling.
+MAX_CLOAK = 0.95
+# Planets also carry a penetrating scanner once they hold this many
+# defenses (the original's planetary scanning grows with infrastructure).
+PLANET_PENETRATING_RANGE = 0.0  # 0 = planets have no penetrating scan
+
+# --- Remote mining (M7) ---
+# Robots dig only uninhabited planets; each kT mined comes off the
+# concentration the same way colonist mining does.
+REMOTE_MINE_MIN_CONCENTRATION = 1
+
+# --- Ship scrapping (M7) ---
+# Fraction of a design's mineral cost recovered onto the planet's surface;
+# scrapping at a planet with a starbase recovers more.
+SCRAP_RECOVERY = 0.33
+SCRAP_RECOVERY_STARBASE = 0.75
 
 # --- Ship designs ---
 DESIGN_CAP = 16  # maximum designs a player may have at once
@@ -111,12 +129,55 @@ TERRAFORM_TT_BONUS = 5  # extra clicks per axis with Total Terraforming
 TERRAFORM_TT_COST_FACTOR = 0.7  # TT races terraform 30% cheaper
 
 # --- Minefields ---
-MINE_DECAY = 10  # mines a field loses per turn (no active sweeping yet)
-MINE_SAFE_WARP = 4  # travel at this warp or below to cross fields safely
-MINE_HIT_CHANCE_PER_LY = 0.03  # hit chance per LY traveled inside a field
-MINE_HIT_DAMAGE = 100  # armor damage dealt to the fleet on a strike
-MINE_RADIUS_PER_SQRT = 1.0  # field radius in LY = sqrt(num_mines) * this
-MINE_STRIKE_LOSS = 20  # mines a field loses when a fleet strikes it
+# Per-kind behavior (M7). "standard" reproduces the pre-M7 single type
+# exactly, so old saves (which deserialize as standard) are unchanged.
+MINE_TYPES = {
+    "standard": {
+        "safe_warp": 4,
+        "hit_chance_per_ly": 0.03,
+        "hit_damage": 100,
+        "radius_per_sqrt": 1.0,
+        "decay": 10,
+        "strike_loss": 20,
+        "detonatable": True,  # Space Demolition can blow these on command
+    },
+    # Heavy mines: smaller cloud, far more damage.
+    "heavy": {
+        "safe_warp": 4,
+        "hit_chance_per_ly": 0.035,
+        "hit_damage": 250,
+        "radius_per_sqrt": 0.7,
+        "decay": 15,
+        "strike_loss": 25,
+        "detonatable": False,
+    },
+    # Speed traps: barely scratch a hull but catch fast fleets and stop them.
+    "speed_trap": {
+        "safe_warp": 2,
+        "hit_chance_per_ly": 0.06,
+        "hit_damage": 20,
+        "radius_per_sqrt": 1.3,
+        "decay": 8,
+        "strike_loss": 10,
+        "detonatable": False,
+    },
+}
+DEFAULT_MINE_TYPE = "standard"
+# Legacy aliases (pre-M7 code/tests and the bot's mirrored constants read
+# the standard type's numbers).
+MINE_DECAY = MINE_TYPES["standard"]["decay"]
+MINE_SAFE_WARP = MINE_TYPES["standard"]["safe_warp"]
+MINE_HIT_CHANCE_PER_LY = MINE_TYPES["standard"]["hit_chance_per_ly"]
+MINE_HIT_DAMAGE = MINE_TYPES["standard"]["hit_damage"]
+MINE_RADIUS_PER_SQRT = MINE_TYPES["standard"]["radius_per_sqrt"]
+MINE_STRIKE_LOSS = MINE_TYPES["standard"]["strike_loss"]
+# Sweeping: a stationary fleet clears beam_attack * this many mines per
+# turn from enemy fields it is sitting in (beams only — torpedoes and
+# bombs cannot sweep).
+MINE_SWEEP_PER_BEAM = 1.0
+# Space Demolition (SD) PRT: lays denser fields and can blow them on command.
+SD_MINE_LAYING_FACTOR = 2.0
+DETONATION_DAMAGE = 300  # armor damage to every fleet inside a blown field
 
 # --- Stargates ---
 STARGATE_COST = (100, 20, 0, 40)

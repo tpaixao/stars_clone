@@ -55,6 +55,25 @@ export function RelationsPanel({ view }: { view: PlayerView }) {
         Battles happen when either side counts the other an enemy. Friends
         cross your minefields safely and may use your stargates.
       </p>
+      {view.race?.prt === "SD" && (view.minefields ?? []).some(
+        (m) => m.owner_id === view.player_id && m.kind === "standard",
+      ) && (
+        <>
+          <h4>Space Demolition</h4>
+          <button
+            disabled={stagedOrders.some((o) => o.type === "detonate_minefields")}
+            onClick={() => dispatch({ type: "stage_detonate" })}
+          >
+            {stagedOrders.some((o) => o.type === "detonate_minefields")
+              ? "✓ Detonation staged"
+              : "Detonate my minefields"}
+          </button>
+          <p className="muted">
+            Blows every standard field you own. The mines cannot tell friend
+            from foe — your own fleets inside them take the blast too.
+          </p>
+        </>
+      )}
     </div>
   );
 }

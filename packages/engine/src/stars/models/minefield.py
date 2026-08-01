@@ -13,13 +13,18 @@ from dataclasses import dataclass
 
 @dataclass
 class Minefield:
-    """A circular minefield owned by one player."""
+    """A circular minefield of one kind, owned by one player.
+
+    ``kind`` is "standard", "heavy", or "speed_trap"; per-kind damage,
+    safe warp, radius and decay live in ``engine/rules.MINE_TYPES``.
+    """
 
     id: int
     owner_id: int
     x: float
     y: float
     num_mines: int
+    kind: str = "standard"
 
     def distance_to(self, x: float, y: float) -> float:
         """Distance from the field center to a point."""

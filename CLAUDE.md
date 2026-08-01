@@ -13,7 +13,8 @@ packages/engine/src/stars/    stars-engine: pure-stdlib dataclasses, no deps
                  orders, events
   engine/        turn.py (9-phase TurnProcessor), economy.py, combat.py,
                  planetary.py (defenses/bombing/invasion),
-                 minefields.py (laying/decay/strikes),
+                 mining.py (remote mining, scrapping),
+                 minefields.py (kinds/laying/sweeping/decay/strikes),
                  research.py, habitability.py, scanner.py (fog of war),
                  shipyard.py (hull/component catalogs, compile_design,
                  validate_design), racewizard.py (race point budget,
@@ -73,9 +74,9 @@ cd web && npm run gen:api
 5. **Server runs one process/worker** — turn processing relies on in-process
    per-game `threading.Lock`s. SQLite in WAL mode, snapshot of full state
    per turn (`game_states` table) gives free replay.
-6. Fog of war: redact what an out-of-range player shouldn't know. Known but
-   not-currently-scanned planets get dynamic fields zeroed in the view
-   (see `planet_view(..., redact_dynamic=True)` in serializer.py).
+6. Fog of war: redact what an out-of-range player shouldn't know. Planets
+   come at three intel levels via `planet_view(..., detail=...)` in
+   serializer.py — `full`, `surface`, `survey` (see "Logistics & intel").
 
 ## Adding a game mechanic (the standard ripple)
 
@@ -112,7 +113,8 @@ cd web && npm run gen:api
   `IFE_FUEL_FACTOR = 0.85`, `TERRAFORM_PAIRED`) — keep them in sync
   with `rules.py` if those ever change. (The web client mirrors
   `STARGATE_RANGE` in `FleetPanel.tsx` and `TERRAFORM_PAIRED` in
-  `PlanetPanel.tsx` too.)
+  `PlanetPanel.tsx` too.) Minefield safe warps are NOT mirrored: each
+  field's `safe_warp` rides in the view, since it varies by kind.
 - The bot's research follows `RESEARCH_LADDER` in `bot.py`: colonization
   first, then a fixed climb so later-milestone tech (bombs, the Bomber
   hull, terraforming) is actually reachable. Extend it when a milestone
@@ -170,10 +172,10 @@ cd web && npm run gen:api
   (geometric mean across axes); outside any band the planet is **negative**
   (to −45, ≥1 click = at least −1) and colonists die faster the worse it is.
 - `engine/racewizard.py` prices deviations from the default template against
-  `POINT_BUDGET`; only implemented traits are selectable (PRT: JOAT; LRTs:
-  IFE = −15% fuel + starting propulsion 1, TT = Total Terraforming). Trait
-  behaviors land with their host features — keep `PRTS`/`LRTS` in sync as
-  milestones add them.
+  `POINT_BUDGET`; only implemented traits are selectable (PRTs: JOAT,
+  SD = Space Demolition; LRTs: IFE = −15% fuel + starting propulsion 1,
+  TT = Total Terraforming). Trait behaviors land with their host features —
+  keep `PRTS`/`LRTS` in sync as milestones add them.
 - Race documents ride `POST /api/games` player slots and `/join`;
   `POST /api/preview-race` (unauthenticated, pure) validates and prices —
   the web `RaceWizard.tsx` renders its output verbatim. AI slots without a
@@ -202,6 +204,44 @@ cd web && npm run gen:api
   fleets heal `REPAIR_RATE_SPACE/PLANET/DOCK` of design armor per turn;
   starbases heal themselves at `REPAIR_RATE_STARBASE`. Moving fleets don't
   repair.
+
+## Logistics & intel (M7, implemented)
+
+- **Three intel levels** on planets, carried in the view as `detail`:
+  `full` (own planets, or a **penetrating scanner** in range), `surface`
+  (scanned normally — owner, population, starbase, but installations /
+  stockpiles / build queue hidden), `survey` (remembered, out of range —
+  static environment only). Penetrating range is *shorter* than normal
+  range, so you spot worlds far out and read them close in.
+- **Cloaking**: `Component.cloak` shrinks the range at which enemies
+  detect a fleet (`range * (1 - cloak)`). A fleet's cloak is its
+  **weakest** ship's, so one bare hull exposes the group. Counters:
+  the **Tachyon Detector** subtracts from the cloak per detecting source,
+  and a **penetrating sweep pierces cloaks outright** inside its range.
+  Design stats stay battle-scan-gated regardless of how a fleet was seen.
+- **Minefield kinds** (`Minefield.kind`, per-kind table in
+  `rules.MINE_TYPES`): standard (the pre-M7 numbers exactly, so old saves
+  are unchanged), heavy (smaller cloud, far more damage), speed trap
+  (safe warp 2, barely scratches). A design lays the kind of its heaviest
+  dispenser; the view carries each field's `kind` + `safe_warp` so
+  clients/bot never duplicate the table.
+- **Mine sweeping**: stationary fleets clear `beam attack *
+  MINE_SWEEP_PER_BEAM` mines/turn from hostile fields they sit in — beams
+  only, and before the laying phase so a fleet cannot sweep mines dropped
+  after it arrived.
+- **Space Demolition PRT**: lays at `SD_MINE_LAYING_FACTOR` and may fire
+  `DetonateMinefieldsOrder`, blowing every standard field it owns for
+  `DETONATION_DAMAGE` to *every* fleet inside — its own included.
+- **Remote mining** (`engine/mining.py`): a parked fleet with mining
+  robots and `remote_mining` on digs an **uninhabited** planet's ore onto
+  its surface for a freighter to collect, depleting concentration exactly
+  as colonist mining does. It refuses inhabited worlds.
+- **Scrapping**: `ScrapFleetOrder` at an owned planet returns
+  `SCRAP_RECOVERY` of the hulls' mineral cost (`SCRAP_RECOVERY_STARBASE`
+  with a dock), lands any cargo, and disbands the fleet.
+- Catalog grew toward the original list: Mini-Miner/Miner/Privateer hulls,
+  mining robots, cloaks, tachyon detector, Snooper (penetrating), heavy +
+  speed-trap dispensers, and late-tech engine/weapon/armor/shield entries.
 
 ## Planetary warfare (M6, implemented)
 
@@ -278,18 +318,17 @@ damage; disengaging tokens withhold fire while fleeing; no 10×10 tactical
 board yet (M5's battle log is VCR-ready). Planetary warfare: bombing is a
 single aggregate run per turn (no per-bomb sequencing), invasion resolves in
 one shot with no multi-turn siege, and terraforming has no
-"deterraforming" of enemy worlds. Minefields exist (a `mine_laying`
-ship toggled via `LayMinesOrder` deposits a circular field while stationary;
-fleets crossing a non-friend's field above `MINE_SAFE_WARP` risk a damaging
-strike that halts them), but with simplifications: no active sweeping
-(fields only shrink by decay), a strike halts a fleet's future route yet it
-keeps the position reached that turn, and the hit is a single per-segment
-roll (not per-LY). Stargates exist too (a `"stargate"` production item
+"deterraforming" of enemy worlds. Minefields (see "Logistics & intel")
+simplify as: a strike halts a fleet's future route yet it keeps the
+position reached that turn, sweeping clears a flat beam-derived count with
+one field per fleet per turn, and detonation is all-or-nothing across a
+player's standard fields. Remote mining has no bot logistics chain (the
+scripted bot never builds miners — a player/LLM opponent can). Stargates
+exist too (a `"stargate"` production item
 builds a planetary gate; `GateJumpOrder` teleports a fleet instantly between
 two gated planets within `STARGATE_RANGE`, refueling free on arrival), with
 simplifications: each endpoint must be owned by the jumper or a player who
 calls the jumper a friend, the range cap is the only limit (no ship-mass
 cap / overgating damage), and one gate per planet. Relations are one-sided
 stances (no treaty negotiation UI beyond the stance selector). Post-MVP
-wishlist: mine sweeping, LLM-driven opponents (the bot contract was
-designed for this).
+wishlist: LLM-driven opponents (the bot contract was designed for this).

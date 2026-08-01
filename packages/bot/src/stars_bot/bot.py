@@ -112,16 +112,23 @@ def _segment_point_dist(
 def _safe_warp(
     view: Dict[str, Any], x0: float, y0: float, x1: float, y1: float, base_warp: int
 ) -> int:
-    """Clamp warp to a safe speed if the path crosses a known enemy minefield."""
-    if base_warp <= MINE_SAFE_WARP:
-        return base_warp
+    """Clamp warp to the slowest safe speed of any field the path crosses.
+
+    Each field carries its own ``safe_warp`` (mine kinds differ — speed
+    traps catch fleets that standard fields let through), so the bot reads
+    the number off the view instead of assuming one global limit.
+    """
     pid = view["player_id"]
+    warp = base_warp
     for m in view.get("minefields", []):
         if m.get("owner_id") == pid:
             continue
+        safe = m.get("safe_warp", MINE_SAFE_WARP)
+        if warp <= safe:
+            continue
         if _segment_point_dist(x0, y0, x1, y1, m["x"], m["y"]) <= m.get("radius", 0):
-            return MINE_SAFE_WARP
-    return base_warp
+            warp = safe
+    return max(1, warp)
 
 
 def _fleet_fuel_cost(
@@ -173,7 +180,9 @@ def _travel_warp(
 
 DESIGN_CAP = 16  # mirrors the engine's rules.DESIGN_CAP
 COLONISTS_PER_KT = 100  # contract constant (1 kT cargo = 100 colonists)
-MINE_SAFE_WARP = 4  # mirrors rules.MINE_SAFE_WARP — keep in sync
+# Fallback safe warp for fields whose view entry predates per-kind
+# safe_warp (mirrors rules.MINE_TYPES["standard"]["safe_warp"])
+MINE_SAFE_WARP = 4
 STARGATE_RANGE = 150.0  # mirrors rules.STARGATE_RANGE — keep in sync
 STARGATE_PROPULSION_TECH = 4  # mirrors rules.STARGATE_TECH["propulsion"]
 FUEL_COST_DIVISOR = 25000  # mirrors rules.FUEL_COST_DIVISOR — keep in sync

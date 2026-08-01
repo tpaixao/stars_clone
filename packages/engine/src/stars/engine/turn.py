@@ -15,6 +15,9 @@ from ..models.orders import (
     TransferCargoOrder,
     TransferBetweenFleetsOrder,
     LayMinesOrder,
+    RemoteMineOrder,
+    ScrapFleetOrder,
+    DetonateMinefieldsOrder,
     GateJumpOrder,
     InvadeOrder,
     SetBattlePlanOrder,
@@ -29,7 +32,16 @@ from ..models.battle import BATTLE_TACTICS, TARGET_PRIORITIES
 from ..models.fleet import Fleet, Ship, Waypoint, WaypointTask
 from ..models.player import RESEARCH_FIELDS, RELATION_STANCES
 from ..models.production import ITEM_TYPES, TERRAFORM_ITEM_AXES
-from . import combat, economy, minefields, planetary, research, rules, shipyard
+from . import (
+    combat,
+    economy,
+    minefields,
+    mining,
+    planetary,
+    research,
+    rules,
+    shipyard,
+)
 from .game import GameState
 from .habitability import habitability
 from .scanner import Scanner
@@ -75,6 +87,15 @@ class TurnProcessor:
                 self._exec_fleet_transfer,
             ),
             LayMinesOrder: (self.validate_lay_mines_order, self._exec_lay_mines),
+            RemoteMineOrder: (
+                self.validate_remote_mine_order,
+                self._exec_remote_mine,
+            ),
+            ScrapFleetOrder: (self.validate_scrap_order, self._exec_scrap),
+            DetonateMinefieldsOrder: (
+                self.validate_detonate_order,
+                self._exec_detonate,
+            ),
             GateJumpOrder: (self.validate_gate_jump_order, self._exec_gate_jump),
             InvadeOrder: (self.validate_invade_order, self._exec_invade),
             SetBattlePlanOrder: (
@@ -257,6 +278,62 @@ class TurnProcessor:
             return True
         owner = self.game.get_player(planet.owner_id)
         return owner is not None and owner.relation_to(player_id) == "friend"
+
+    def validate_remote_mine_order(
+        self, order: RemoteMineOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a remote-mining toggle."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        if order.active and fleet.get_mining_rate(self.game.ship_designs) <= 0:
+            return "Fleet has no mining robots"
+        return None
+
+    def _exec_remote_mine(self, order: RemoteMineOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        fleet.remote_mining = order.active
+        return "Remote mining" if order.active else "Stopped remote mining"
+
+    def validate_scrap_order(
+        self, order: ScrapFleetOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a fleet-scrapping order."""
+        fleet = self.game.get_fleet(order.fleet_id)
+        if fleet is None:
+            return f"Fleet {order.fleet_id} not found"
+        if fleet.owner_id != player_id:
+            return f"Fleet {order.fleet_id} not owned by player"
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        if planet is None:
+            return f"Planet {order.planet_id} not found"
+        if planet.owner_id != player_id:
+            return f"{planet.name} is not owned by player"
+        if fleet.distance_to(planet.x, planet.y) > 0.1:
+            return f"Fleet {order.fleet_id} is not at {planet.name}"
+        return None
+
+    def _exec_scrap(self, order: ScrapFleetOrder, player_id: int) -> str:
+        fleet = self.game.get_fleet(order.fleet_id)
+        planet = self.game.galaxy.get_planet(order.planet_id)
+        return mining.scrap_fleet(self.game, fleet, planet)
+
+    def validate_detonate_order(
+        self, order: DetonateMinefieldsOrder, player_id: int
+    ) -> Optional[str]:
+        """Validate a minefield detonation (Space Demolition only)."""
+        player = self.game.get_player(player_id)
+        if player is None:
+            return f"Player {player_id} not found"
+        if player.race.prt != "SD":
+            return "Only Space Demolition races can detonate their minefields"
+        return None
+
+    def _exec_detonate(self, order: DetonateMinefieldsOrder, player_id: int) -> str:
+        blown = minefields.detonate_minefields(self.game, player_id)
+        return f"Detonated {blown} mine field(s)"
 
     def _orbiting_stargate(self, fleet: Fleet, player_id: int):
         """The usable stargate planet the fleet is orbiting, or None."""
@@ -1103,8 +1180,9 @@ class TurnProcessor:
         Canonical phase order:
         1. Player orders (validated and applied per player, in player order)
         2. Fleet movement (then free refuel at friendly planets, then any
-           colonize/transfer tasks on waypoints reached this turn, then
-           ship repair, then minefield strikes/laying/decay)
+           colonize/transfer/invade tasks on waypoints reached this turn,
+           then ship repair, then minefield strikes/sweeping/laying/decay,
+           then remote mining)
         3. Combat where hostile fleets share a location (starbases join)
         4. Bombardment of undefended enemy planets (blocked by a starbase)
         5. Economy: mining -> research funding -> production
@@ -1134,10 +1212,16 @@ class TurnProcessor:
         self.process_waypoint_tasks(arrivals)
         self.process_repair()
 
-        # 2b. Minefields: strikes from this turn's movement, then laying, decay
+        # 2b. Minefields: strikes from this turn's movement, then sweeping,
+        # laying, and decay (sweeping before laying so a fleet cannot clear
+        # mines that were dropped after it arrived)
         minefields.process_mine_strikes(self.game, self._move_segments)
+        minefields.process_mine_sweeping(self.game)
         minefields.process_mine_laying(self.game)
         minefields.process_mine_decay(self.game)
+
+        # 2c. Remote mining: parked robot miners dig uninhabited worlds
+        mining.process_remote_mining(self.game)
 
         # 3. Combat
         combat.process_combat(self.game)

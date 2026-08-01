@@ -103,6 +103,40 @@ class LayMinesOrder:
 
 
 @dataclass
+class RemoteMineOrder:
+    """Toggle a fleet's remote-mining mode.
+
+    While ``active`` and the fleet is stationary over an *uninhabited*
+    planet, its mining robots dig ore onto that planet's surface each turn
+    for a freighter to collect.
+    """
+
+    type: str = "remote_mine"
+    fleet_id: int = 0
+    active: bool = True
+
+
+@dataclass
+class ScrapFleetOrder:
+    """Scrap a fleet in orbit of an owned planet, recovering minerals."""
+
+    type: str = "scrap"
+    fleet_id: int = 0
+    planet_id: int = 0
+
+
+@dataclass
+class DetonateMinefieldsOrder:
+    """Detonate this player's own minefields (Space Demolition only).
+
+    Every standard field the player owns blows at once, damaging fleets
+    inside it and consuming the field.
+    """
+
+    type: str = "detonate_minefields"
+
+
+@dataclass
 class GateJumpOrder:
     """Instantly jump a fleet between two friendly stargate planets.
 
@@ -203,6 +237,9 @@ Order = Union[
     TransferCargoOrder,
     TransferBetweenFleetsOrder,
     LayMinesOrder,
+    RemoteMineOrder,
+    ScrapFleetOrder,
+    DetonateMinefieldsOrder,
     GateJumpOrder,
     InvadeOrder,
     SetBattlePlanOrder,

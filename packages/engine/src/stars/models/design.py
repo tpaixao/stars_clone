@@ -36,6 +36,11 @@ SLOT_TYPES = (
 WEAPON_BEAM = "beam"
 WEAPON_TORPEDO = "torpedo"
 
+# Minefield kinds a dispenser can lay (per-type behavior in engine/rules.py)
+MINE_STANDARD = "standard"
+MINE_HEAVY = "heavy"
+MINE_SPEED_TRAP = "speed_trap"
+
 
 @dataclass(frozen=True)
 class Hull:
@@ -101,10 +106,18 @@ class Component:
     scanner_range: float = 0.0
     computer_bonus: float = 0.0  # +own-side torpedo accuracy
     jammer_penalty: float = 0.0  # -enemy torpedo accuracy
+    # Penetrating scanner: reveals planet details (not fleets) at this range
+    penetrating_range: float = 0.0
+    # Cloaking: fraction by which enemy scanner ranges shrink against a
+    # fleet carrying this. Tachyon detectors claw that fraction back.
+    cloak: float = 0.0
+    tachyon: float = 0.0
     # Mechanical
     cargo: int = 0
     is_colonizer: bool = False
     mine_laying: int = 0  # mines deposited per turn while laying
+    mine_type: str = ""  # minefield kind this dispenser lays
+    mining_rate: int = 0  # kT of ore a robot digs per turn while remote mining
     # Bomb (planetary bombing, M6): kill fraction of population per run,
     # minimum colonists killed per run, installations destroyed per run.
     # Smart bombs halve the defense coverage applied against them but

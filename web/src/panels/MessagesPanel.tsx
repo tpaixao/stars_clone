@@ -11,6 +11,8 @@ const BATTLE_KINDS = new Set([
   "bombardment",
   "invasion",
   "mine_strike",
+  "mine_detonation",
+  "mine_sweep",
   "elimination",
 ]);
 

@@ -14,6 +14,9 @@ from typing import Dict, List, Optional
 from ..models.design import (
     Component,
     Hull,
+    MINE_HEAVY,
+    MINE_SPEED_TRAP,
+    MINE_STANDARD,
     SLOT_BOMB,
     SLOT_ELECTRONICS,
     SLOT_ENGINE,
@@ -174,6 +177,67 @@ HULLS: Dict[int, Hull] = {
             tech_requirements={"construction": 6},
             is_starbase=True,
             dock_capacity=-1,
+        ),
+        # Miners: the mining-robot carriers for remote mining.
+        Hull(
+            id=11,
+            name="Mini-Miner",
+            mass=40,
+            base_armor=50,
+            base_fuel=180,
+            initiative=1,
+            slots=(SLOT_ENGINE, SLOT_MECHANICAL, SLOT_MECHANICAL, SLOT_GENERAL),
+            cost_resources=25,
+            cost_ironium=20,
+            cost_boranium=2,
+            cost_germanium=5,
+            tech_requirements={"construction": 2},
+        ),
+        Hull(
+            id=12,
+            name="Miner",
+            mass=110,
+            base_armor=130,
+            base_fuel=500,
+            initiative=1,
+            slots=(
+                SLOT_ENGINE,
+                SLOT_ENGINE,
+                SLOT_MECHANICAL,
+                SLOT_MECHANICAL,
+                SLOT_MECHANICAL,
+                SLOT_ELECTRONICS,
+                SLOT_GENERAL,
+            ),
+            cost_resources=80,
+            cost_ironium=60,
+            cost_boranium=5,
+            cost_germanium=15,
+            tech_requirements={"construction": 6},
+        ),
+        # Privateer: an armed hauler — cargo with teeth.
+        Hull(
+            id=13,
+            name="Privateer",
+            mass=65,
+            base_armor=150,
+            base_fuel=650,
+            initiative=3,
+            slots=(
+                SLOT_ENGINE,
+                SLOT_ENGINE,
+                SLOT_MECHANICAL,
+                SLOT_MECHANICAL,
+                SLOT_WEAPON,
+                SLOT_DEFENSE,
+                SLOT_ELECTRONICS,
+                SLOT_GENERAL,
+            ),
+            cost_resources=70,
+            cost_ironium=45,
+            cost_boranium=5,
+            cost_germanium=15,
+            tech_requirements={"construction": 4},
         ),
         # Bomber: the only hull with bomb bays (bombs fit nowhere else).
         Hull(
@@ -394,9 +458,91 @@ COMPONENTS: Dict[int, Component] = {
         ),
         Component(
             id=26, name="Mine Dispenser", mass=10, slot=SLOT_MECHANICAL,
-            mine_laying=40,
+            mine_laying=40, mine_type=MINE_STANDARD,
             cost_resources=12, cost_ironium=8, cost_boranium=4,
             tech_requirements={"construction": 2},
+        ),
+        Component(
+            id=31, name="Heavy Dispenser", mass=15, slot=SLOT_MECHANICAL,
+            mine_laying=30, mine_type=MINE_HEAVY,
+            cost_resources=20, cost_ironium=14, cost_boranium=8,
+            tech_requirements={"weapons": 5, "construction": 4},
+        ),
+        Component(
+            id=32, name="Speed Trap 20", mass=12, slot=SLOT_MECHANICAL,
+            mine_laying=60, mine_type=MINE_SPEED_TRAP,
+            cost_resources=18, cost_ironium=10, cost_boranium=6,
+            tech_requirements={"propulsion": 4, "construction": 3},
+        ),
+        # Mining robots (remote mining of uninhabited worlds)
+        Component(
+            id=33, name="Robo-Miner", mass=80, slot=SLOT_MECHANICAL,
+            mining_rate=4,
+            cost_resources=30, cost_ironium=30, cost_germanium=7,
+            tech_requirements={"construction": 2, "electronics": 1},
+        ),
+        Component(
+            id=34, name="Robo-Super-Miner", mass=100, slot=SLOT_MECHANICAL,
+            mining_rate=12,
+            cost_resources=60, cost_ironium=50, cost_germanium=15,
+            tech_requirements={"construction": 7, "electronics": 4},
+        ),
+        # Cloaks and counter-intel
+        Component(
+            id=35, name="Stealth Cloak", mass=2, slot=SLOT_ELECTRONICS,
+            cloak=0.35,
+            cost_resources=10, cost_ironium=2, cost_germanium=6,
+            tech_requirements={"electronics": 3},
+        ),
+        Component(
+            id=36, name="Super-Stealth Cloak", mass=3, slot=SLOT_ELECTRONICS,
+            cloak=0.65,
+            cost_resources=25, cost_ironium=5, cost_germanium=16,
+            tech_requirements={"electronics": 8, "energy": 4},
+        ),
+        Component(
+            id=37, name="Tachyon Detector", mass=1, slot=SLOT_ELECTRONICS,
+            tachyon=0.30,
+            cost_resources=22, cost_boranium=1, cost_germanium=10,
+            tech_requirements={"electronics": 6, "energy": 5},
+        ),
+        Component(
+            id=38, name="Snooper Scanner", mass=4, slot=SLOT_ELECTRONICS,
+            scanner_range=150.0, penetrating_range=75.0,
+            cost_resources=35, cost_germanium=22,
+            tech_requirements={"electronics": 7, "energy": 3},
+        ),
+        # Late-tech weapons/defense filling out the ladder
+        Component(
+            id=39, name="Colloidal Phaser", mass=5, slot=SLOT_WEAPON,
+            kind=WEAPON_BEAM, attack=26, range=2,
+            cost_resources=24, cost_ironium=2, cost_boranium=14,
+            tech_requirements={"weapons": 5},
+        ),
+        Component(
+            id=40, name="Epsilon Torpedo", mass=15, slot=SLOT_WEAPON,
+            kind=WEAPON_TORPEDO, attack=40, accuracy=0.80, range=4,
+            cost_resources=42, cost_ironium=4, cost_boranium=28,
+            tech_requirements={"weapons": 9},
+        ),
+        Component(
+            id=41, name="Valanium Armor", mass=50, slot=SLOT_DEFENSE,
+            armor=120,
+            cost_resources=35, cost_ironium=26,
+            tech_requirements={"construction": 9},
+        ),
+        Component(
+            id=42, name="Gorilla Shield", mass=4, slot=SLOT_DEFENSE,
+            shield=110,
+            cost_resources=32, cost_germanium=22,
+            tech_requirements={"electronics": 10},
+        ),
+        Component(
+            id=43, name="Interspace-10 Engine", mass=25, slot=SLOT_ENGINE,
+            warp_efficiency=0.45, fuel_bonus=100,
+            fuel_usage=(0, 0, 6, 12, 22, 38, 58, 82, 110, 145),
+            cost_resources=40, cost_ironium=18, cost_germanium=15,
+            tech_requirements={"propulsion": 9},
         ),
         # Bombs (weapons-gated; the Smart Bomb also needs biotechnology).
         # kill_pct is reduced by the target's defense coverage; min_kill is
@@ -564,6 +710,11 @@ def compile_design(
         torpedo_accuracy=max((c.accuracy for c in torpedoes), default=0.0),
         computer_bonus=max((c.computer_bonus for c in components), default=0.0),
         jammer_penalty=max((c.jammer_penalty for c in components), default=0.0),
+        penetrating_range=max(
+            (c.penetrating_range for c in components), default=0.0
+        ),
+        cloak=min(rules.MAX_CLOAK, max((c.cloak for c in components), default=0.0)),
+        tachyon=max((c.tachyon for c in components), default=0.0),
         initiative=hull.initiative + sum(c.initiative for c in components),
         weapons=weapons,
         armor=hull.base_armor + sum(c.armor for c in components),
@@ -571,6 +722,17 @@ def compile_design(
         cargo_capacity=sum(c.cargo for c in components),
         is_colonizer=any(c.is_colonizer for c in components),
         mine_laying=sum(c.mine_laying for c in components),
+        # A design lays one kind of field: the heaviest dispenser fitted
+        # (ties broken by the catalog's declared order) sets the type.
+        mine_type=next(
+            (
+                c.mine_type
+                for c in sorted(components, key=lambda c: -c.mine_laying)
+                if c.mine_laying > 0 and c.mine_type
+            ),
+            rules.DEFAULT_MINE_TYPE,
+        ),
+        mining_rate=sum(c.mining_rate for c in components),
         bomb_kill_pct=sum(c.bomb_kill_pct for c in components if not c.bomb_smart),
         bomb_smart_pct=sum(c.bomb_kill_pct for c in components if c.bomb_smart),
         bomb_min_kill=sum(c.bomb_min_kill for c in components),

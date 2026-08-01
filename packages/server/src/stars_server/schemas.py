@@ -76,6 +76,10 @@ class PlanetView(BaseModel):
     mining_per_turn: Dict[str, int] = {}
     # Fraction of incoming bombs/troops the defenses stop (own planets only)
     defense_coverage: float = 0.0
+    # Intel level: "full" (own, or a penetrating scanner is in range),
+    # "surface" (scanned normally — owner/population only), or "survey"
+    # (remembered, out of range — static environment data only)
+    detail: Literal["full", "surface", "survey"] = "full"
 
 
 class WaypointTask(BaseModel):
@@ -113,6 +117,7 @@ class FleetView(BaseModel):
     ships: List[ShipView]
     waypoints: List[Waypoint] = []
     laying_mines: bool = False
+    remote_mining: bool = False
     # Redacted (None) on scanned enemy fleets.
     battle_plan: Optional[BattlePlanModel] = None
     # First-leg scalars, kept for clients that track a single destination.
@@ -121,13 +126,19 @@ class FleetView(BaseModel):
     warp_speed: int = 0
 
 
+MineKind = Literal["standard", "heavy", "speed_trap"]
+
+
 class MinefieldView(BaseModel):
     id: int
     owner_id: int
     x: float
     y: float
     num_mines: int
+    kind: MineKind = "standard"
     radius: float
+    # Highest warp that crosses this field kind safely
+    safe_warp: int = 4
 
 
 class RaceView(BaseModel):
@@ -183,6 +194,9 @@ class DesignStats(BaseModel):
     torpedo_accuracy: float = 0.0
     computer_bonus: float = 0.0
     jammer_penalty: float = 0.0
+    penetrating_range: float = 0.0
+    cloak: float = 0.0
+    tachyon: float = 0.0
     initiative: int = 0
     weapons: List[WeaponBatteryView] = []
     bomb_kill_pct: float = 0.0
@@ -194,6 +208,8 @@ class DesignStats(BaseModel):
     cargo_capacity: int
     is_colonizer: bool
     mine_laying: int = 0
+    mine_type: MineKind = "standard"
+    mining_rate: int = 0
     cost_resources: int
     cost_ironium: int
     cost_boranium: int
@@ -253,9 +269,14 @@ class ComponentView(BaseModel):
     scanner_range: float = 0.0
     computer_bonus: float = 0.0
     jammer_penalty: float = 0.0
+    penetrating_range: float = 0.0
+    cloak: float = 0.0
+    tachyon: float = 0.0
     cargo: int = 0
     is_colonizer: bool = False
     mine_laying: int = 0
+    mine_type: str = ""
+    mining_rate: int = 0
     bomb_kill_pct: float = 0.0
     bomb_min_kill: int = 0
     bomb_installations: int = 0
@@ -399,6 +420,28 @@ class LayMinesOrderIn(BaseModel):
     active: bool = True
 
 
+class RemoteMineOrderIn(BaseModel):
+    """Toggle robot mining of the uninhabited planet the fleet orbits."""
+
+    type: Literal["remote_mine"]
+    fleet_id: int
+    active: bool = True
+
+
+class ScrapOrderIn(BaseModel):
+    """Scrap a fleet at an owned planet, recovering minerals."""
+
+    type: Literal["scrap"]
+    fleet_id: int
+    planet_id: int
+
+
+class DetonateMinefieldsOrderIn(BaseModel):
+    """Blow this player's own standard minefields (Space Demolition only)."""
+
+    type: Literal["detonate_minefields"]
+
+
 class GateJumpOrderIn(BaseModel):
     type: Literal["gate_jump"]
     fleet_id: int
@@ -471,6 +514,9 @@ OrderIn = Annotated[
         TransferOrderIn,
         FleetTransferOrderIn,
         LayMinesOrderIn,
+        RemoteMineOrderIn,
+        ScrapOrderIn,
+        DetonateMinefieldsOrderIn,
         GateJumpOrderIn,
         InvadeOrderIn,
         BattlePlanOrderIn,

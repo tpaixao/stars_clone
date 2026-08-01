@@ -1,7 +1,8 @@
 # Faithful Stars! Remake — Completion Roadmap
 
-Status as of 2026-08-01: **M0–M6 done** (commits `55724bd`, `6dec86a`,
-`8c2572f`, `380517b`, `64b6247`, `41b65a5`, `9fd35d6`). Next: **M7**.
+Status as of 2026-08-01: **M0–M7 done** (commits `55724bd`, `6dec86a`,
+`8c2572f`, `380517b`, `64b6247`, `41b65a5`, `9fd35d6`; M7 hash pinned in a
+follow-up commit). Next: **M8**.
 
 ## Context
 
@@ -108,13 +109,29 @@ warfare after both.
   everything into weapons (without it, the bot could never reach the
   Bomber hull or biotechnology). Selfplay seed re-pinned 22 → 8.
 
-### M7 — Logistics & intel
-- Remote mining (miner hulls + robots + waypoint task on uninhabited
-  planets); cloaking + tachyon detectors; penetrating scanners (touches the
-  `redact_dynamic` fog path); mine sweeping by beam power + minefield types
-  (standard/heavy/speed-trap) + SD detonation; ship scrapping with mineral
-  recovery; bulk catalog expansion toward the full original hull/component
-  list. Bot: `MINE_SAFE_WARP` becomes per-type.
+### ✅ M7 — Logistics & intel
+- Remote mining: Mini-Miner/Miner hulls + Robo-Miner components + a
+  `remote_mine` toggle; parked robots dig **uninhabited** worlds' ore onto
+  the surface for freighter pickup, depleting concentration like colonist
+  mining (`engine/mining.py`).
+- Intel rework: cloaking (`range * (1 - cloak)`, weakest ship sets a
+  fleet's cloak), tachyon detectors (subtract per detecting source), and
+  penetrating scanners. The old binary `redact_dynamic` became **three**
+  levels — `full` / `surface` / `survey` — so a penetrating scanner has a
+  job worth its shorter range: normal range spots a world and its flag,
+  penetrating range reads its installations and build queue. A penetrating
+  sweep also pierces cloaks outright inside its range (design stats stay
+  battle-scan gated).
+- Minefield kinds (standard/heavy/speed-trap) with per-kind safe warp,
+  damage, radius and decay in `rules.MINE_TYPES`; beam-power sweeping
+  before the laying phase; the **SD** PRT lays double and can detonate its
+  own standard fields (friendly fire included).
+- Ship scrapping with mineral recovery (better at a starbase).
+- Catalog expansion: miner/Privateer hulls, mining robots, cloaks, tachyon
+  detector, Snooper, heavy/speed-trap dispensers, late-tech
+  engine/weapons/armor/shields.
+- Bot: reads each field's `safe_warp` off the view instead of one global
+  `MINE_SAFE_WARP`.
 
 ### M8 — Endgame & exotics
 - Configurable victory conditions at game creation; mineral packets + mass
