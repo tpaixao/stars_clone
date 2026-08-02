@@ -17,6 +17,7 @@ import type {
   ProductionItem,
   RelationStance,
   TargetPriority,
+  Waypoint,
   WaypointTask,
 } from "../api/client";
 
@@ -57,6 +58,7 @@ export type Action =
   | { type: "select"; selection: Selection }
   | { type: "stage_move"; fleetId: number; x: number; y: number; warp: number }
   | { type: "remove_waypoint"; fleetId: number; index: number }
+  | { type: "set_waypoint_warp"; fleetId: number; index: number; warp: number }
   | {
       type: "stage_waypoint_task";
       fleetId: number;
@@ -64,6 +66,7 @@ export type Action =
       task: WaypointTask | null;
     }
   | { type: "clear_waypoints"; fleetId: number }
+  | { type: "revert_route"; fleetId: number }
   | {
       type: "stage_split";
       fleetId: number;
@@ -133,6 +136,49 @@ function replaceOrAdd(orders: Order[], match: (o: Order) => boolean, next: Order
   return [...orders.filter((o) => !match(o)), next];
 }
 
+/**
+ * The route the player is editing for a fleet: the staged one if this turn
+ * has any edits, else the route the fleet is already flying (as reported by
+ * the server). Editing a waypoint of an underway fleet therefore amends its
+ * committed route instead of silently throwing it away.
+ */
+export function fleetRoute(
+  state: GameStateUI,
+  fleetId: number,
+): { waypoints: Waypoint[]; staged: boolean } {
+  const order = state.stagedOrders.find(
+    (o) => o.type === "move" && o.fleet_id === fleetId,
+  );
+  if (order?.type === "move") return { waypoints: order.waypoints, staged: true };
+  const fleet = state.view?.my_fleets.find((f) => f.id === fleetId);
+  return { waypoints: fleet?.waypoints ?? [], staged: false };
+}
+
+/**
+ * Stage `waypoints` as the fleet's whole route. An empty route is still an
+ * order when the fleet is underway — the engine reads it as "cancel and hold"
+ * — but stages nothing when there was no route to cancel.
+ */
+function stageRoute(
+  state: GameStateUI,
+  fleetId: number,
+  waypoints: Waypoint[],
+): GameStateUI {
+  const isMove = (o: Order) => o.type === "move" && o.fleet_id === fleetId;
+  const flying = state.view?.my_fleets.find((f) => f.id === fleetId);
+  if (waypoints.length === 0 && (flying?.waypoints.length ?? 0) === 0) {
+    return { ...state, stagedOrders: state.stagedOrders.filter((o) => !isMove(o)) };
+  }
+  return {
+    ...state,
+    stagedOrders: replaceOrAdd(state.stagedOrders, isMove, {
+      type: "move",
+      fleet_id: fleetId,
+      waypoints,
+    }),
+  };
+}
+
 function reducer(state: GameStateUI, action: Action): GameStateUI {
   switch (action.type) {
     case "view_loaded": {
@@ -165,72 +211,47 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
     case "select":
       return { ...state, selection: action.selection };
     case "stage_move": {
-      // Append a waypoint to this fleet's staged route (creating it if new).
+      // Append a waypoint to the end of this fleet's route, continuing the
+      // route it is already flying when the turn hasn't touched it yet.
       // Targeting stays active so further clicks keep extending the route.
-      const existing = state.stagedOrders.find(
-        (o) => o.type === "move" && o.fleet_id === action.fleetId,
-      );
-      const priorWaypoints =
-        existing?.type === "move" ? existing.waypoints : [];
-      return {
-        ...state,
-        stagedOrders: replaceOrAdd(
-          state.stagedOrders,
-          (o) => o.type === "move" && o.fleet_id === action.fleetId,
-          {
-            type: "move",
-            fleet_id: action.fleetId,
-            waypoints: [
-              ...priorWaypoints,
-              { x: action.x, y: action.y, warp_speed: action.warp },
-            ],
-          },
-        ),
-      };
+      const { waypoints } = fleetRoute(state, action.fleetId);
+      return stageRoute(state, action.fleetId, [
+        ...waypoints,
+        { x: action.x, y: action.y, warp_speed: action.warp },
+      ]);
     }
     case "remove_waypoint": {
-      const order = state.stagedOrders.find(
-        (o) => o.type === "move" && o.fleet_id === action.fleetId,
+      const { waypoints } = fleetRoute(state, action.fleetId);
+      return stageRoute(
+        state,
+        action.fleetId,
+        waypoints.filter((_, i) => i !== action.index),
       );
-      if (order?.type !== "move") return state;
-      const waypoints = order.waypoints.filter((_, i) => i !== action.index);
-      if (waypoints.length === 0) {
-        return {
-          ...state,
-          stagedOrders: state.stagedOrders.filter(
-            (o) => !(o.type === "move" && o.fleet_id === action.fleetId),
-          ),
-        };
-      }
-      return {
-        ...state,
-        stagedOrders: replaceOrAdd(
-          state.stagedOrders,
-          (o) => o.type === "move" && o.fleet_id === action.fleetId,
-          { type: "move", fleet_id: action.fleetId, waypoints },
+    }
+    case "set_waypoint_warp": {
+      const { waypoints } = fleetRoute(state, action.fleetId);
+      return stageRoute(
+        state,
+        action.fleetId,
+        waypoints.map((wp, i) =>
+          i === action.index ? { ...wp, warp_speed: action.warp } : wp,
         ),
-      };
+      );
     }
     case "stage_waypoint_task": {
       // Attach (or clear, when task is null) a colonize/transfer task on the
-      // indexed waypoint of this fleet's staged move order.
-      const order = state.stagedOrders.find(
-        (o) => o.type === "move" && o.fleet_id === action.fleetId,
-      );
-      if (order?.type !== "move") return state;
-      const waypoints = order.waypoints.map((wp, i) =>
-        i === action.index ? { ...wp, task: action.task } : wp,
-      );
-      return {
-        ...state,
-        stagedOrders: replaceOrAdd(
-          state.stagedOrders,
-          (o) => o.type === "move" && o.fleet_id === action.fleetId,
-          { type: "move", fleet_id: action.fleetId, waypoints },
+      // indexed waypoint of this fleet's route.
+      const { waypoints } = fleetRoute(state, action.fleetId);
+      return stageRoute(
+        state,
+        action.fleetId,
+        waypoints.map((wp, i) =>
+          i === action.index ? { ...wp, task: action.task } : wp,
         ),
-      };
+      );
     }
-    case "clear_waypoints":
+    case "revert_route":
+      // Drop this turn's route edits; the fleet flies on as the server has it.
       return {
         ...state,
         targetingFleetId:
@@ -240,6 +261,14 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
         stagedOrders: state.stagedOrders.filter(
           (o) => !(o.type === "move" && o.fleet_id === action.fleetId),
         ),
+      };
+    case "clear_waypoints":
+      return {
+        ...stageRoute(state, action.fleetId, []),
+        targetingFleetId:
+          state.targetingFleetId === action.fleetId
+            ? null
+            : state.targetingFleetId,
       };
     case "stage_split":
       return {

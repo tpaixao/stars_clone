@@ -383,7 +383,11 @@ continuation through taskless waypoints, per-leg warp). A waypoint may carry
 an on-arrival `WaypointTask` (colonize/transfer/invade/remote_mine) —
 executed in `TurnProcessor.process_waypoint_tasks` after movement, before
 combat, by replaying the matching order handler; the standalone immediate
-orders still work too. Combat: torpedo accuracy is
+orders still work too. A `MoveOrder` always replaces the *whole* route, so a
+client amending an underway fleet re-sends the remaining waypoints plus its
+edits (`fleetRoute()` in the web store seeds the editor from `fleet.waypoints`
+when nothing is staged yet); an **empty waypoint list is a legal move order**
+meaning "cancel the route and hold position". Combat: torpedo accuracy is
 an expected-value multiplier (no per-shot rolls); no per-component battle
 damage; disengaging tokens withhold fire while fleeing; no 10×10 tactical
 board yet (M5's battle log is VCR-ready). Planetary warfare: bombing is a

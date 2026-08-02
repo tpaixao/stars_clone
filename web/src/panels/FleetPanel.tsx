@@ -7,12 +7,13 @@ import type {
   TargetPriority,
   WaypointTask,
 } from "../api/client";
-import { useGameDispatch, useGameState } from "../state/gameStore";
+import { fleetRoute, useGameDispatch, useGameState } from "../state/gameStore";
 
 const STARGATE_RANGE = 150; // mirrors rules.STARGATE_RANGE — keep in sync
 
 export function FleetPanel({ fleet }: { fleet: FleetView }) {
-  const { view, stagedOrders, targetingFleetId } = useGameState();
+  const state = useGameState();
+  const { view, stagedOrders, targetingFleetId } = state;
   const dispatch = useGameDispatch();
   const [warp, setWarp] = useState(5);
   const [colonists, setColonists] = useState(25000);
@@ -25,9 +26,11 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   if (!view) return null;
 
   const designs = new Map(view.ship_designs.map((d) => [d.id, d]));
-  const stagedMove = stagedOrders.find(
-    (o) => o.type === "move" && o.fleet_id === fleet.id,
-  );
+  // The route under edit: this turn's staged one, else the route the fleet is
+  // already flying. Either way it stays editable — amending a waypoint of an
+  // underway fleet re-stages the whole route.
+  const route = fleetRoute(state, fleet.id);
+  const routeCancelled = route.staged && route.waypoints.length === 0;
   const stagedMines = stagedOrders.find(
     (o) => o.type === "lay_mines" && o.fleet_id === fleet.id,
   );
@@ -127,15 +130,15 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
       )
     : [];
 
-  // Cumulative ETA (turns) for each staged waypoint at warp² LY/turn.
-  const stagedEtas: number[] = [];
-  if (stagedMove?.type === "move") {
+  // Cumulative ETA (turns) for each waypoint of the route at warp² LY/turn.
+  const etas: number[] = [];
+  {
     let px = fleet.x;
     let py = fleet.y;
     let t = 0;
-    for (const wp of stagedMove.waypoints) {
+    for (const wp of route.waypoints) {
       t += Math.hypot(wp.x - px, wp.y - py) / (wp.warp_speed * wp.warp_speed);
-      stagedEtas.push(Math.max(1, Math.ceil(t)));
+      etas.push(Math.max(1, Math.ceil(t)));
       px = wp.x;
       py = wp.y;
     }
@@ -184,25 +187,14 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
               </td>
             </tr>
           )}
-          {fleet.waypoints.length > 0 && (
+          {/* Own routes are editable below; an enemy's is redacted anyway. */}
+          {!mine && fleet.waypoints.length > 0 && (
             <tr>
-              <td>En route</td>
+              <td>Heading</td>
               <td>
-                {(() => {
-                  // Per-leg ETA at warp² LY/turn, accumulated along the route.
-                  let px = fleet.x;
-                  let py = fleet.y;
-                  let turns = 0;
-                  return fleet.waypoints
-                    .map((wp) => {
-                      const dist = Math.hypot(wp.x - px, wp.y - py);
-                      turns += dist / (wp.warp_speed * wp.warp_speed);
-                      px = wp.x;
-                      py = wp.y;
-                      return `(${wp.x.toFixed(0)}, ${wp.y.toFixed(0)}) w${wp.warp_speed} ~${Math.max(1, Math.ceil(turns))}t`;
-                    })
-                    .join(" → ");
-                })()}
+                ({fleet.waypoints[0].x.toFixed(0)},{" "}
+                {fleet.waypoints[0].y.toFixed(0)}) · warp{" "}
+                {fleet.waypoints[0].warp_speed}
               </td>
             </tr>
           )}
@@ -240,15 +232,32 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                   dispatch({ type: "start_targeting", fleetId: fleet.id, warp })
                 }
               >
-                {stagedMove ? "Add waypoints…" : "Set route…"}
+                {route.waypoints.length > 0 ? "Add waypoints…" : "Set route…"}
               </button>
+            )}
+            {route.staged && !routeCancelled && (
+              <span className="muted">staged</span>
             )}
           </div>
 
-          {stagedMove?.type === "move" && stagedMove.waypoints.length > 0 && (
+          {routeCancelled && (
+            <div className="waypoint-list">
+              <p className="muted">
+                Route cancelled — the fleet holds position at the end of this
+                turn.
+              </p>
+              <button
+                onClick={() => dispatch({ type: "revert_route", fleetId: fleet.id })}
+              >
+                Keep flying the current route
+              </button>
+            </div>
+          )}
+
+          {route.waypoints.length > 0 && (
             <div className="waypoint-list">
               <ol>
-                {stagedMove.waypoints.map((wp, i) => {
+                {route.waypoints.map((wp, i) => {
                   const wpPlanet = planetAtWaypoint(wp.x, wp.y);
                   const canColonize =
                     wpPlanet != null &&
@@ -337,10 +346,29 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                   return (
                     <li key={i}>
                       <span>
-                        ({wp.x.toFixed(0)}, {wp.y.toFixed(0)}) · warp {wp.warp_speed}
-                        {` · ~${stagedEtas[i]}t`}
+                        ({wp.x.toFixed(0)}, {wp.y.toFixed(0)})
+                        {` · ~${etas[i]}t`}
                         {wpPlanet != null && ` · ${wpPlanet.name}`}
                       </span>
+                      <select
+                        className="warp-select"
+                        value={wp.warp_speed}
+                        title="Warp speed on this leg"
+                        onChange={(e) =>
+                          dispatch({
+                            type: "set_waypoint_warp",
+                            fleetId: fleet.id,
+                            index: i,
+                            warp: Number(e.target.value),
+                          })
+                        }
+                      >
+                        {[...Array(10)].map((_, w) => (
+                          <option key={w + 1} value={w + 1}>
+                            warp {w + 1}
+                          </option>
+                        ))}
+                      </select>
                       <button
                         title="Remove this waypoint"
                         onClick={() =>
@@ -351,6 +379,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                       </button>
                       {(canColonize || canTransfer || canInvade || canMine) && (
                         <select
+                          className="task-select"
                           value={taskValue}
                           onChange={(e) => onTask(e.target.value)}
                           title="Task on arrival"
@@ -379,11 +408,25 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                   );
                 })}
               </ol>
-              <button
-                onClick={() => dispatch({ type: "clear_waypoints", fleetId: fleet.id })}
-              >
-                Clear route
-              </button>
+              <div className="button-row wrap">
+                <button
+                  onClick={() =>
+                    dispatch({ type: "clear_waypoints", fleetId: fleet.id })
+                  }
+                >
+                  {route.staged ? "Clear route" : "Cancel route"}
+                </button>
+                {route.staged && fleet.waypoints.length > 0 && (
+                  <button
+                    title="Discard this turn's edits and fly the route as ordered"
+                    onClick={() =>
+                      dispatch({ type: "revert_route", fleetId: fleet.id })
+                    }
+                  >
+                    Revert changes
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

@@ -278,9 +278,13 @@
   /* Number inputs are fixed at 90px on desktop; let them share the row. */
   input[type="number"] { width: auto; min-width: 0; flex: 1 1 90px; }
 
-  /* Waypoint rows: "→ Mira (warp 7) ✕" on one line, its task select below. */
+  /* Waypoint rows: coords, warp and ✕ on one line, the task select below
+     (its option text is far too long to share a row on a phone). */
   .waypoint-list li { flex-wrap: wrap; }
   .waypoint-list li select { flex: 1 1 100%; }
+  .waypoint-list li select.warp-select { flex: 0 1 auto; }
+  /* Keep the ✕ at its full tap size — the warp select must shrink instead. */
+  .waypoint-list li button { flex: 0 0 auto; }
 
   .queue li { gap: 8px; }
   .queue li > span:first-child { overflow-wrap: anywhere; }

@@ -161,6 +161,23 @@ class TestTurnProcessor:
         order2 = MoveOrder(fleet_id=999, waypoints=[Waypoint(x=100, y=100, warp_speed=6)])
         assert processor.validate_move_order(order2, 1) is not None
 
+    def test_empty_move_order_cancels_the_route(self):
+        """A move order with no waypoints stops a fleet already underway."""
+        game = self.create_test_game()
+        processor = TurnProcessor(game)
+
+        fleet = game.fleets[0]
+        fleet.waypoints = [Waypoint(x=150, y=50, warp_speed=5)]
+
+        order = MoveOrder(fleet_id=fleet.id, waypoints=[])
+        assert processor.validate_move_order(order, 1) is None
+
+        processor.execute_move_order(order)
+        assert fleet.waypoints == []
+
+        processor.process_movement()
+        assert (fleet.x, fleet.y) == (50, 50)  # held position
+
     def test_fleet_movement(self):
         """Test that fleets move correctly."""
         game = self.create_test_game()

@@ -119,14 +119,16 @@ class TurnProcessor:
         }
 
     def validate_move_order(self, order: MoveOrder, player_id: int) -> Optional[str]:
-        """Validate a move order. Returns error message or None if valid."""
+        """Validate a move order. Returns error message or None if valid.
+
+        An empty waypoint list is legal: it cancels whatever route the fleet
+        is already flying and leaves it holding position.
+        """
         fleet = self.game.get_fleet(order.fleet_id)
         if fleet is None:
             return f"Fleet {order.fleet_id} not found"
         if fleet.owner_id != player_id:
             return f"Fleet {order.fleet_id} not owned by player"
-        if not order.waypoints:
-            return "Move order has no waypoints"
         for wp in order.waypoints:
             if wp.warp_speed < 1 or wp.warp_speed > 10:
                 return "Warp speed must be between 1 and 10"
@@ -616,7 +618,10 @@ class TurnProcessor:
         return None
 
     def execute_move_order(self, order: MoveOrder) -> None:
-        """Execute a move order: replace the fleet's route with the new one."""
+        """Execute a move order: replace the fleet's route with the new one.
+
+        A route of no waypoints clears the fleet's orders (it holds position).
+        """
         fleet = self.game.get_fleet(order.fleet_id)
         if fleet:
             fleet.waypoints = [
@@ -670,7 +675,7 @@ class TurnProcessor:
 
     def _exec_move(self, order: MoveOrder, player_id: int) -> str:
         self.execute_move_order(order)
-        return "Move order accepted"
+        return "Move order accepted" if order.waypoints else "Route cleared"
 
     def _exec_split(self, order: SplitFleetOrder, player_id: int) -> str:
         self.execute_split_order(order, player_id)

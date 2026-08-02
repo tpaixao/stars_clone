@@ -94,8 +94,14 @@ export function StarMapCanvas() {
       if (range > 0) drawCircle(ctx, t, f.x, f.y, range, COLORS.scanner, COLORS.scannerEdge);
     }
 
-    // Active movement routes (one segment per waypoint leg)
+    // Active movement routes (one segment per waypoint leg). A fleet with a
+    // staged move draws only the dashed staged route below — that order
+    // already carries the whole amended route, so drawing both double-lines it.
+    const restaged = new Set(
+      stagedOrders.filter((o) => o.type === "move").map((o) => o.fleet_id),
+    );
     for (const f of view.my_fleets) {
+      if (restaged.has(f.id)) continue;
       let px = f.x;
       let py = f.y;
       for (const wp of f.waypoints) {
