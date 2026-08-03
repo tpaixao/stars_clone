@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, type Session } from "./api/client";
+import { BattleVCR } from "./battle/BattleVCR";
 import { ShipDesigner } from "./designer/ShipDesigner";
 import { StarMapCanvas } from "./map/StarMapCanvas";
 import { MobileGameShell } from "./mobile/MobileGameShell";
@@ -90,6 +91,10 @@ export function GameScreen({
     selection?.kind === "fleet"
       ? [...view.my_fleets, ...view.scanned_fleets].find((f) => f.id === selection.id)
       : undefined;
+  const replayBattle =
+    state.replayBattleId != null
+      ? (view.battles ?? []).find((b) => b.id === state.replayBattleId)
+      : undefined;
 
   return (
     <div className="game-screen">
@@ -100,6 +105,13 @@ export function GameScreen({
       />
       {designerOpen && (
         <ShipDesigner session={session} onClose={() => setDesignerOpen(false)} />
+      )}
+      {replayBattle && (
+        <BattleVCR
+          battle={replayBattle}
+          view={view}
+          onClose={() => dispatch({ type: "close_replay" })}
+        />
       )}
       {isMobile ? (
         <MobileGameShell

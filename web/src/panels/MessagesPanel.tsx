@@ -1,8 +1,10 @@
 // Turn events + last turn's order results. Clicking an event with a
 // location centers the map there. Combat-related events get their own
 // "Battle reports" section so fights don't drown in routine messages;
-// battles the player fought in expand into a round-by-round log.
+// battles the player fought in expand into a round-by-round log, and
+// "Replay" hands the same log to the battle VCR.
 
+import { actionText } from "../battle/replay";
 import type { BattleView, EventView, PlayerView } from "../api/client";
 import { useGameDispatch } from "../state/gameStore";
 
@@ -45,6 +47,17 @@ function BattleReport({ battle, view }: { battle: BattleView; view: PlayerView }
         onClick={() => dispatch({ type: "center_on", x: battle.x, y: battle.y })}
       >
         Battle {where}
+        <button
+          className="battle-replay"
+          onClick={(e) => {
+            // Inside a <summary>: don't also toggle the details open.
+            e.preventDefault();
+            e.stopPropagation();
+            dispatch({ type: "open_replay", battleId: battle.id });
+          }}
+        >
+          ▶ Replay
+        </button>
       </summary>
       <table className="stats">
         <tbody>
@@ -69,22 +82,9 @@ function BattleReport({ battle, view }: { battle: BattleView; view: PlayerView }
                 Round {r.round} (range {r.range}):
               </span>
               <ul>
-                {(r.actions ?? []).map((a, i) =>
-                  a.kind === "flee" ? (
-                    <li key={i}>{tokenLabel(a.token_id)} disengaged and fled.</li>
-                  ) : (
-                    <li key={i}>
-                      {tokenLabel(a.token_id)} fired {a.weapon}s at{" "}
-                      {tokenLabel(a.target_id)}:{" "}
-                      {a.damage_shields > 0 && `${a.damage_shields} to shields`}
-                      {a.damage_shields > 0 && a.damage_armor > 0 && ", "}
-                      {a.damage_armor > 0 && `${a.damage_armor} to armor`}
-                      {a.damage_shields === 0 && a.damage_armor === 0 && "no damage"}
-                      {a.ships_destroyed > 0 &&
-                        ` — ${a.ships_destroyed} destroyed`}
-                    </li>
-                  ),
-                )}
+                {(r.actions ?? []).map((a, i) => (
+                  <li key={i}>{actionText(a, tokenLabel)}</li>
+                ))}
               </ul>
             </li>
           ))}

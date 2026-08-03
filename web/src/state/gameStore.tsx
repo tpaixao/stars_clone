@@ -35,6 +35,8 @@ export interface GameStateUI {
   // When set, the next map click stages a move order for this fleet
   targetingFleetId: number | null;
   targetingWarp: number;
+  // Battle whose log the VCR is replaying (id within this turn's battles)
+  replayBattleId: number | null;
   centerOn: { x: number; y: number } | null;
   error: string | null;
 }
@@ -47,6 +49,7 @@ const initialState: GameStateUI = {
   selection: null,
   targetingFleetId: null,
   targetingWarp: 5,
+  replayBattleId: null,
   centerOn: null,
   error: null,
 };
@@ -127,6 +130,8 @@ export type Action =
   | { type: "unstage"; index: number }
   | { type: "start_targeting"; fleetId: number; warp: number }
   | { type: "cancel_targeting" }
+  | { type: "open_replay"; battleId: number }
+  | { type: "close_replay" }
   | { type: "mark_submitted" }
   | { type: "center_on"; x: number; y: number }
   | { type: "center_done" }
@@ -206,6 +211,8 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
         stagedOrders: [],
         submitted: false,
         targetingFleetId: null,
+        // Battle ids restart each turn; a stale replay would show the wrong fight.
+        replayBattleId: null,
         error: null,
       };
     case "select":
@@ -514,6 +521,10 @@ function reducer(state: GameStateUI, action: Action): GameStateUI {
       return { ...state, targetingFleetId: action.fleetId, targetingWarp: action.warp };
     case "cancel_targeting":
       return { ...state, targetingFleetId: null };
+    case "open_replay":
+      return { ...state, replayBattleId: action.battleId };
+    case "close_replay":
+      return { ...state, replayBattleId: null };
     case "mark_submitted":
       return { ...state, submitted: true };
     case "center_on":

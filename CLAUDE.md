@@ -37,6 +37,8 @@ packages/bot/src/stars_bot/   bot.py = pure view-dict -> orders-dict function
                               http_runner.py
 web/                          React 19 + TS + Vite (NOT in the uv workspace)
   src/designer/  ShipDesigner.tsx full-screen overlay (opened from TurnBar)
+  src/battle/    the battle VCR: replay.ts (record -> frames, pure) +
+                 BattleVCR.tsx (overlay, opened from MessagesPanel)
   src/mobile/    the phone shell: useIsMobile.ts (breakpoint hooks),
                  BottomSheet.tsx, MobileTabBar.tsx, MobileGameShell.tsx
   src/mobile.css ALL responsive overrides live here, only here
@@ -346,9 +348,26 @@ cd web && npm run gen:api
 - **Battle log**: every battle appends a `BattleRecord` (tokens +
   per-round fire/flee actions) to `game.battles`, serialized in saves and
   delivered in the view (`battles`, filtered to participants). The web
-  MessagesPanel renders it round-by-round; a future battle-VCR is pure UI.
-  The view also carries a public `players` roster and the viewer's
-  resolved `relations`.
+  MessagesPanel renders it round-by-round and hands it to the VCR (see
+  "Battle VCR"). The view also carries a public `players` roster and the
+  viewer's resolved `relations`.
+
+## Battle VCR (implemented)
+
+- `web/src/battle/` is **pure UI over the record** — the client never
+  re-derives combat. `replay.ts` walks a `BattleView` once into frames
+  (frame 0 = deployment, then one per round opening and one per action),
+  carrying each token's ships/damage/fled plus per-frame firing/hit/kill
+  flags; `BattleVCR.tsx` draws a frame and runs the transport.
+- Ship counts come from subtracting each action's `ships_destroyed`, and
+  hp bars from `armor`/`shields` × `count_start` on the design (combat
+  battle-scans every participating design, so the view has full stats).
+  `actionText()` is shared with the MessagesPanel log so the two never
+  drift in wording.
+- The stage is a schematic of the M5 model, not a starfield: the viewer's
+  tokens left, everyone else's right, the two columns closing as
+  `round.range` drops. Battles ride only this turn's view, so
+  `replayBattleId` in the store is cleared on `new_turn`.
 
 ## Mobile web client (implemented)
 
@@ -390,7 +409,8 @@ when nothing is staged yet); an **empty waypoint list is a legal move order**
 meaning "cancel the route and hold position". Combat: torpedo accuracy is
 an expected-value multiplier (no per-shot rolls); no per-component battle
 damage; disengaging tokens withhold fire while fleeing; no 10×10 tactical
-board yet (M5's battle log is VCR-ready). Planetary warfare: bombing is a
+board yet, so the VCR replays the log on a two-column range schematic
+rather than on a board. Planetary warfare: bombing is a
 single aggregate run per turn (no per-bomb sequencing), invasion resolves in
 one shot with no multi-turn siege, and terraforming has no
 "deterraforming" of enemy worlds. Minefields (see "Logistics & intel")

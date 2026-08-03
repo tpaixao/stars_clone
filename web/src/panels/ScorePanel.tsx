@@ -3,8 +3,7 @@
 // "exceed second place" condition playable.
 
 import type { PlayerView } from "../api/client";
-
-const COLORS = ["#4ea1ff", "#ff6b6b", "#ffd166", "#06d6a0", "#c77dff", "#f78c6b"];
+import { playerColor } from "../playerColors";
 
 function conditionLabels(view: PlayerView): string[] {
   const c = view.victory_conditions;
@@ -36,8 +35,7 @@ export function ScorePanel({ view }: { view: PlayerView }) {
     (a, b) =>
       (latestById.get(b.id)?.score ?? 0) - (latestById.get(a.id)?.score ?? 0),
   );
-  const colorFor = (playerId: number) =>
-    COLORS[players.findIndex((p) => p.id === playerId) % COLORS.length];
+  const colorFor = (playerId: number) => playerColor(view, playerId);
 
   // Sparkline geometry: one polyline per player over the whole history.
   const width = 260;

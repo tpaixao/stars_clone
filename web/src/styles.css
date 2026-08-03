@@ -191,6 +191,120 @@ input[type="number"] { width: 90px; }
 .battle-rounds ul { list-style: none; margin: 0 0 6px; padding-left: 8px; }
 .battle-rounds li { padding: 1px 0; }
 
+.battle-report summary .battle-replay {
+  margin-left: 8px;
+  font-size: 11px;
+  padding: 1px 6px;
+  color: var(--accent);
+}
+
+/* --- battle VCR --- */
+.vcr-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 4, 10, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+.vcr {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: min(760px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 10px;
+  /* A big battle is taller than the panel: scroll it rather than clip it. */
+  overflow-y: auto;
+}
+.vcr-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.vcr-header h2 { margin: 0; font-size: 17px; color: var(--warn); }
+.vcr-header .spacer { flex: 1; }
+.vcr-stage { flex: none; padding: 8px 12px 0; }
+.vcr-svg { width: 100%; height: auto; display: block; }
+
+/* Cards glide toward the centre as the battle range closes. */
+.vcr-card { transition: transform 400ms ease-in-out; }
+.vcr-card-bg { fill: #151926; stroke-width: 1.5; }
+.vcr-card.dead { opacity: 0.35; }
+.vcr-card.fled { opacity: 0.5; }
+.vcr-card.firing .vcr-card-bg { stroke-width: 2.5; }
+.vcr-name { fill: var(--text); font-size: 12px; font-weight: 600; }
+.vcr-sub { fill: var(--muted); font-size: 10px; }
+.vcr-count { fill: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.vcr-side { fill: var(--muted); font-size: 11px; letter-spacing: 0.5px; }
+.vcr-range { fill: var(--accent); font-size: 11px; }
+.vcr-fate { fill: var(--danger); font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+.vcr-card.fled .vcr-fate { fill: var(--warn); }
+.vcr-bar-bg { fill: #1a2030; }
+.vcr-bar-armor { fill: var(--accent); }
+.vcr-bar-shield { fill: #6ba7ff; }
+
+/* One shot: a bolt drawn across the gap, then a flash on what it hit. */
+.vcr-shot { stroke-width: 2; fill: none; }
+.vcr-shot.beam {
+  stroke-dasharray: 1000;
+  animation: vcr-bolt 260ms linear;
+}
+.vcr-shot.torpedo {
+  stroke-dasharray: 6 8;
+  animation: vcr-torpedo 420ms linear;
+}
+@keyframes vcr-bolt {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes vcr-torpedo {
+  from { stroke-dashoffset: 140; opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 0.6; }
+}
+.vcr-flash {
+  fill: var(--danger);
+  /* The base opacity is what a reduced-motion viewer sees: a still, dimmer
+     marker on whatever was just shot. */
+  opacity: 0.3;
+  animation: vcr-flash 500ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes vcr-flash {
+  from { opacity: 0.45; }
+  to { opacity: 0; }
+}
+.vcr-kill {
+  fill: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+  animation: vcr-kill 900ms ease-out forwards;
+}
+@keyframes vcr-kill {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-14px); }
+}
+
+.vcr-caption {
+  margin: 6px 16px;
+  font-size: 13px;
+  min-height: 34px;
+}
+.vcr-caption.fire { color: var(--warn); }
+.vcr-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+}
+.vcr-controls .vcr-scrub { flex: 1; min-width: 60px; }
+.vcr-summary { margin: 8px 16px 0; }
+
 /* --- race wizard --- */
 .race-wizard { border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin: 8px 0; }
 .race-wizard h5 { margin: 8px 0 4px; }
